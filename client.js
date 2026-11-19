@@ -13958,7 +13958,7 @@ window.__ModuleLoader__.load({
         h('span', null, tagging.lastError ? sdS('sdTagError', { code: tagging.lastError }) : sdS('sdTagPending', { n: tagging.pending })),
         h(
           'button',
-          { type: 'button', className: '__rp_sdBtn', title: sdS('sdTagRunTip', { calls: Math.ceil(tagging.pending / 12) }), onClick: props.onRun },
+          { type: 'button', className: '__rp_sdBtn', title: sdS('sdTagRunTip', { calls: Math.ceil(tagging.pending / 6) }), onClick: props.onRun },
           sdS('sdTagRun'),
         ),
       )

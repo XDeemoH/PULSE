@@ -3376,7 +3376,7 @@ export function apply(ctx) {
      * 同一次扫描顺便识别总控（正文点名 ≥5 个已装技能），推荐时子技能并进总控。
      */
     const TAGS_FILE = join(STORE_DIR, 'skill-tags.json')
-    const TAG_BATCH = 12
+    const TAG_BATCH = 6
     const TAG_ROUNDS = 40
     const TAG_TIMEOUT = 120_000
     const TEXT_SCAN_TTL = 60_000
@@ -3498,7 +3498,7 @@ export function apply(ctx) {
           const queue = await tagQueue()
           if (!queue.length) break
           const batch = queue.slice(0, TAG_BATCH)
-          const reply = await callModel(target, tagPrompt(batch), { purpose: 'pulse-tags', maxTokens: 4096, timeoutMs: TAG_TIMEOUT, timeoutCode: 'tag_timeout' })
+          const reply = await callModel(target, tagPrompt(batch), { purpose: 'pulse-tags', maxTokens: 8192, timeoutMs: TAG_TIMEOUT, timeoutCode: 'tag_timeout' })
           const results = parseTagReply(reply, batch)
           // 诊断：留一小段模型原话（开头 + 结尾），解析失败时能看出是格式问题还是被截断。
           tagState.sample = reply.length > 400 ? reply.slice(0, 200) + ' … ' + reply.slice(-200) : reply

@@ -62,3 +62,16 @@ test('routers: a matching child is folded into its router unless the draft names
   const named = suggestSkills(skills, { draft: '用 debugging-and-error-recovery 排查报错' })
   assert.ok(named.some((row) => row.name === 'debugging-and-error-recovery'))
 })
+
+test('routers: only absorb children from their own library; the most specific router wins', () => {
+  const skills = [
+    base('big-director', { lib: 'art', description: 'Coordinates everything', routes: ['level-platformer', 'paint-style', 'x-one', 'x-two', 'x-three'] }),
+    base('game-router', { lib: 'game', description: 'Routes game work', routes: ['level-platformer', 'godot-export'] }),
+    base('level-platformer', { lib: 'game', zh: '平台关卡', description: 'Platformer level design', descriptionZh: '平台跳跃关卡设计' }),
+    base('godot-export', { lib: 'game', description: 'Export Godot builds' }),
+    base('paint-style', { lib: 'art', description: 'Painterly art style' }),
+  ]
+  const out = suggestSkills(skills, { draft: '设计一个平台跳跃关卡' })
+  assert.equal(out[0].name, 'game-router')
+  assert.ok(!out.some((row) => row.name === 'big-director'))
+})

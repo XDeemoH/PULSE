@@ -413,13 +413,18 @@ export function suggestSkills(skills, context = {}) {
  * 总控上带 via（命中的子技能，最多 3 个）和 parkedChildren（停用的子技能数），界面据此提示要不要整库启用。
  */
 export function foldIntoRouters(results, skills, draftText) {
-  const routers = skills.filter((skill) => Array.isArray(skill.routes) && skill.routes.length)
+  const byName = new Map(skills.map((skill) => [skill.name, skill]))
+  // 只收同一个库里的子技能（正文顺带提到别的库的技能不算）；一个子技能有多个总控时，交给子技能最少、最专一的那个。
+  const routers = skills
+    .filter((skill) => Array.isArray(skill.routes) && skill.routes.length)
+    .map((skill) => ({ skill, routes: skill.routes.filter((name) => byName.has(name) && byName.get(name).lib === skill.lib) }))
+    .filter((row) => row.routes.length)
+    .sort((a, b) => a.routes.length - b.routes.length)
   if (!routers.length) return results
   const text = String(draftText || '').toLowerCase()
   const named = (row) => text.includes(String(row.name).toLowerCase()) || Boolean(row.zh && text.includes(String(row.zh).toLowerCase()))
-  const byName = new Map(skills.map((skill) => [skill.name, skill]))
-  for (const router of routers) {
-    const children = new Set(router.routes)
+  for (const { skill: router, routes } of routers) {
+    const children = new Set(routes)
     const hits = results.filter((row) => children.has(row.name)).sort((a, b) => b.match - a.match)
     if (!hits.length) continue
     let entry = results.find((row) => row.name === router.name)
@@ -432,7 +437,7 @@ export function foldIntoRouters(results, skills, draftText) {
     }
     entry.router = true
     entry.via = hits.slice(0, 3).map((row) => ({ name: row.name, zh: row.zh || '', live: row.live }))
-    entry.parkedChildren = router.routes.filter((name) => byName.has(name) && byName.get(name).live === false).length
+    entry.parkedChildren = routes.filter((name) => byName.has(name) && byName.get(name).live === false).length
     entry.reasons = [{ kind: 'router', text: hits[0].zh || hits[0].name }].concat(entry.reasons.filter((reason) => reason.kind !== 'router')).slice(0, 2)
     for (const row of hits) {
       if (named(row)) continue

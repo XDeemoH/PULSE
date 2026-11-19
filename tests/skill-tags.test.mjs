@@ -75,3 +75,13 @@ test('routers: only absorb children from their own library; the most specific ro
   assert.equal(out[0].name, 'game-router')
   assert.ok(!out.some((row) => row.name === 'big-director'))
 })
+
+test('routers: with tags on both sides, a child from an unrelated field is not absorbed', () => {
+  const skills = [
+    base('asset-director', { lib: 'game', description: 'Coordinates 3D asset work', routes: ['level-platformer', 'metal-shader'], tags: { action: ['规划'], major: ['3D建模'], minor: ['材质', '资产'], phrases: [] } }),
+    base('level-platformer', { lib: 'game', zh: '平台关卡', description: 'Platformer level design', descriptionZh: '平台跳跃关卡设计', tags: { action: ['设计'], major: ['游戏设计'], minor: ['关卡'], phrases: [] } }),
+    base('metal-shader', { lib: 'game', description: 'Metal material shader', tags: { action: ['生成'], major: ['3D建模'], minor: ['材质'], phrases: [] } }),
+  ]
+  assert.equal(suggestSkills(skills, { draft: '设计一个平台跳跃关卡' })[0].name, 'level-platformer')
+  assert.equal(suggestSkills(skills, { draft: '做一个金属 metal 材质 shader' })[0].name, 'asset-director')
+})

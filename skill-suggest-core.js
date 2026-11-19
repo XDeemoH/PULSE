@@ -425,7 +425,8 @@ export function foldIntoRouters(results, skills, draftText) {
   const named = (row) => text.includes(String(row.name).toLowerCase()) || Boolean(row.zh && text.includes(String(row.zh).toLowerCase()))
   for (const { skill: router, routes } of routers) {
     const children = new Set(routes)
-    const hits = results.filter((row) => children.has(row.name)).sort((a, b) => b.match - a.match)
+    // 都打过标签时，子技能的领域要和总控沾边：管 3D 资产流程的总控不该收走游戏玩法类的子技能。
+    const hits = results.filter((row) => children.has(row.name) && sameField(router, byName.get(row.name))).sort((a, b) => b.match - a.match)
     if (!hits.length) continue
     let entry = results.find((row) => row.name === router.name)
     const best = Math.round(hits[0].match * 0.95 * 100) / 100
@@ -445,4 +446,20 @@ export function foldIntoRouters(results, skills, draftText) {
     }
   }
   return results
+}
+
+/** 两个技能的领域标签（大类 + 小类）有没有共同的词；任一方没标签时不做限制。 */
+function sameField(a, b) {
+  const field = (skill) => {
+    const tags = skill && skill.tags
+    if (!tags || typeof tags !== 'object') return null
+    const terms = new Set()
+    for (const text of [].concat(tags.major || [], tags.minor || [])) for (const term of tokenize(text)) terms.add(term)
+    return terms.size ? terms : null
+  }
+  const left = field(a)
+  const right = field(b)
+  if (!left || !right) return true
+  for (const term of left) if (right.has(term)) return true
+  return false
 }

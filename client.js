@@ -119,6 +119,12 @@ window.__ModuleLoader__.load({
       tokenRound: '本轮输入/输出',
       tokenTotal: '累计输入/输出',
       tokenTip: '供应商 usage 的实测 token；没有 usage 时不显示，不估算。',
+      savedLabel: '停用技能省下',
+      savedShare: '本会话输入少了 {pct}%',
+      savedNone: '还没有停用的技能',
+      savedFoot: '每次请求 −{per} · 累计 {total}（{n} 次请求）',
+      savedFootNoStore: '每次请求 −{per} · {parked} 个技能停用中',
+      savedTip: '口径：相比这些停用技能都启用。它们启用时每次请求都要带上名字和说明（每条最多 500 字符），停用后只剩冷层的一行提示；差值 × 模型请求次数 = 省下的 token（4 字符 ≈ 1 token 估算）。DeepSeek 对重复前缀有缓存折扣，所以实际省下的钱比 token 数显示的少；省下的上下文空间是实打实的。从推荐栏启用技能后，每次请求的节省会随之变小。',
       costTitle: '成本估算',
       costTotal: '预计 {n} tok',
       costHint: '按技能名/描述与工具 schema 估算的提示词成本；不是供应商账单。',
@@ -791,6 +797,12 @@ window.__ModuleLoader__.load({
       tokenRound: 'round I/O',
       tokenTotal: 'total I/O',
       tokenTip: 'Provider usage tokens; hidden when usage is absent, never estimated.',
+      savedLabel: 'Saved by parking',
+      savedShare: 'Input this session is {pct}% smaller',
+      savedNone: 'No parked skills yet',
+      savedFoot: '−{per} per request · {total} total ({n} requests)',
+      savedFootNoStore: '−{per} per request · {parked} skills parked',
+      savedTip: 'Compared with all parked skills enabled. Enabled, each would add its name and description (500 chars max) to every request; parked, only a one-line cold-index hint remains. The difference × model requests = tokens saved (estimated at 4 chars per token). DeepSeek discounts cached prefixes, so the money saved is smaller than the token count suggests; the context space saved is real. Enabling skills from the dock shrinks the per-request saving.',
       costTitle: 'Cost estimate',
       costTotal: '~{n} tok',
       costHint: 'Estimated prompt cost from skill name/description and tool schema; not a provider bill.',
@@ -1978,6 +1990,10 @@ window.__ModuleLoader__.load({
       '.__rp_telemetryKicker{flex:none;font-size:9px;line-height:1;letter-spacing:.14em;color:var(--rp-amber);font-weight:700}',
       '.__rp_telemetryName{flex:1 1 auto;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.__rp_telemetryValue{flex:none;font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}',
+      '.__rp_savedCard{grid-column:1/-1}',
+      '.__rp_savedValue{color:var(--rp-amber)}',
+      '.__rp_savedBar i{display:block;height:100%;width:100%;transform-origin:left center;background:var(--rp-amber);transition:transform .6s cubic-bezier(.22,1,.36,1)}',
+      '@media (prefers-reduced-motion: reduce){.__rp_savedBar i{transition:none}}',
       '.__rp_telemetryBar{height:3px;margin:7px 0 5px;background:color-mix(in srgb,var(--rp-amber) 14%,transparent);overflow:hidden}',
       '.__rp_telemetryBar i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--rp-amber) 0 6px,transparent 6px 8px)}',
       '.__rp_telemetryFoot{font-size:11px;line-height:1.3;color:var(--dsw-alias-label-secondary);opacity:.8;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -2473,6 +2489,7 @@ window.__ModuleLoader__.load({
     function formatChars(value) {
       var n = Number(value) || 0
       if (n < 1000) return String(n)
+      if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M'
       return (n / 1000).toFixed(1) + 'k'
     }
 
@@ -7315,10 +7332,17 @@ window.__ModuleLoader__.load({
       '.__rp_root[data-reveal="1"] .__rp_inner > *:nth-child(n+9){animation-delay:950ms}',
       '@keyframes __rp_mosaicIn{0%{opacity:0;filter:brightness(2.8) saturate(0) blur(5px)}12%{opacity:.9;filter:brightness(2.6) saturate(0) blur(4px)}30%{opacity:1;filter:brightness(2) saturate(.2) blur(3px)}60%{filter:brightness(1.35) saturate(.6) blur(1.4px)}85%{filter:brightness(1.08) saturate(.9) blur(.4px)}100%{opacity:1;filter:none}}',
       '.__rp_pxDefs{position:absolute;width:0;height:0;overflow:hidden}',
+      /* 1.2.1：技能 / 工具进入「运行中」的那一刻，一道琥珀色光从左扫到右（参考动效库 01 的擦除，只播一次）。
+         用背景位置移动，不移动元素本身，所以行的 overflow:visible 不会漏光。 */
+      '.__rp_root:not([data-reveal="1"]) .__rp_row[data-state=active]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,transparent 0 35%,color-mix(in srgb,var(--rp-amber) 30%,transparent) 48%,color-mix(in srgb,#fff 18%,transparent) 50%,transparent 62% 100%) no-repeat;background-size:300% 100%;animation:__rp_acquire .6s cubic-bezier(.16,1,.3,1) both}',
+      '@keyframes __rp_acquire{from{background-position:100% 0;opacity:1}75%{opacity:1}to{background-position:0 0;opacity:0}}',
+      '.__rp_root[data-motion=off] .__rp_row::after,.__rp_root[data-performance="1"] .__rp_row::after,.__rp_root[data-effect-status="off"] .__rp_row::after{content:none!important}',
       /* 关掉动效时：扫描停在一个静止的亮弧，心跳和点燃都不播 */
       '.__rp_root[data-motion=off] .__rp_ringSweep,.__rp_root[data-performance="1"] .__rp_ringSweep{animation:none}',
       '.__rp_root[data-motion=off] .__rp_ringInnerHair,.__rp_root[data-effect-status="off"] .__rp_ringInnerHair{animation:none!important}',
       '.__rp_root[data-effect-reveal="off"][data-reveal="1"] .__rp_inner > *{animation:none!important}',
+      '@media (prefers-reduced-motion:reduce){.__rp_root .__rp_row[data-state=active]::after{background:color-mix(in srgb,var(--rp-amber) 16%,transparent);animation:__rp_acquireCalm .5s ease-out both}}',
+      '@keyframes __rp_acquireCalm{from{opacity:1}to{opacity:0}}',
       '@media (prefers-reduced-motion:reduce){.__rp_ringSweep,.__rp_ringInnerHair,.__rp_ringFlash,.__rp_ringIntroMask{animation:none!important}.__rp_root[data-reveal="1"] .__rp_inner > *{animation:none!important}}',
     ].join('\n')
 
@@ -7633,6 +7657,60 @@ window.__ModuleLoader__.load({
             )
           : null,
       )
+    }
+
+    /* ── 数字滚动（参考动效库 01）：计数变化时从旧值滚到新值，不闪跳 ─────────── */
+
+    function countAllowed() {
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+      } catch (error) {
+        /* 老环境没有 matchMedia */
+      }
+      return MOTION !== 'off' && prefs.mode !== 'performance' && activeEffects().statusPulse !== false
+    }
+
+    function formatPercent(value) {
+      return value + '%'
+    }
+
+    /**
+     * 首次渲染直接显示目标值；之后每次变化在 450ms 内 ease-out 滚过去（变化很大时也不更久，
+     * 免得像在加载）。中途又变了就从当前显示值接着滚。format 默认按 token 格式化。
+     */
+    function CountUp(props) {
+      var target = Number(props.value) || 0
+      var format = typeof props.format === 'function' ? props.format : formatTokens
+      var pair = React.useState(target)
+      var shown = pair[0]
+      var setShown = pair[1]
+      var shownRef = React.useRef(target)
+      shownRef.current = shown
+      React.useEffect(
+        function () {
+          var from = shownRef.current
+          if (from === target) return undefined
+          if (!countAllowed()) {
+            setShown(target)
+            return undefined
+          }
+          var begin = 0
+          var frame = 0
+          var step = function (now) {
+            if (!begin) begin = now
+            var p = Math.min(1, (now - begin) / 450)
+            var eased = 1 - Math.pow(1 - p, 3)
+            setShown(Math.round(from + (target - from) * eased))
+            if (p < 1) frame = requestAnimationFrame(step)
+          }
+          frame = requestAnimationFrame(step)
+          return function () {
+            cancelAnimationFrame(frame)
+          }
+        },
+        [target],
+      )
+      return format(shown)
     }
     /* ── 技能配置：按工作类型保存 / 切换启用的技能组合 ───────────────────── */
 
@@ -11087,6 +11165,37 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** 节省卡：有停用技能或已经攒下节省时才显示。 */
+    function savingsVisible(savings) {
+      return Boolean(savings && (savings.perRequest > 0 || savings.session > 0 || savings.lifetime > 0))
+    }
+
+    /**
+     * 停用技能省下的 token：主数字是本会话，条是「输入少了多少」，脚注给每次请求和跨会话累计。
+     */
+    function SavingsCard(props) {
+      var t = props.t
+      var savings = props.savings
+      var session = savings.session || 0
+      var share = session > 0 ? Math.round((session / (session + (props.input || 0))) * 100) : 0
+      var foot = savings.lifetime != null
+        ? fill(fill(fill(t('savedFoot'), 'per', formatTokens(savings.perRequest)), 'total', formatTokens(savings.lifetime)), 'n', String(savings.lifetimeRequests || 0))
+        : fill(fill(t('savedFootNoStore'), 'per', formatTokens(savings.perRequest)), 'parked', String(savings.parked || 0))
+      return h(
+        'div',
+        { className: '__rp_telemetryCard __rp_savedCard', title: t('savedTip') },
+        h(
+          'div',
+          { className: '__rp_telemetryHead' },
+          h('span', { className: '__rp_telemetryKicker' }, 'SAVED'),
+          h('span', { className: '__rp_telemetryName' }, session > 0 ? fill(t('savedShare'), 'pct', String(share)) : t('savedLabel')),
+          h('span', { className: '__rp_telemetryValue __rp_savedValue' }, h(CountUp, { value: session })),
+        ),
+        h('div', { className: '__rp_telemetryBar __rp_savedBar' }, h('i', { style: { transform: 'scaleX(' + Math.min(1, share / 100) + ')' } })),
+        h('div', { className: '__rp_telemetryFoot' }, savings.perRequest > 0 || savings.lifetime ? foot : t('savedNone')),
+      )
+    }
+
     function SessionBoard(props) {
       var t = props.t
       var snapshot = props.snapshot
@@ -11369,7 +11478,7 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: '__rp_sideValue' },
-                    Math.min(999, Math.round((snapshot.budget.chars / budgetLimitChars()) * 100)) + '%',
+                    h(CountUp, { value: Math.min(999, Math.round((snapshot.budget.chars / budgetLimitChars()) * 100)), format: formatPercent }),
                   ),
                   h(
                     'div',
@@ -11404,7 +11513,7 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
-          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput))
+          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput)) || savingsVisible(snapshot.savings)
             ? h(
                 'div',
                 { className: '__rp_telemetry', key: 'telemetry' },
@@ -11468,6 +11577,9 @@ window.__ModuleLoader__.load({
                         h('b', null, formatTokens(snapshot.tokens.roundOutput)),
                       ),
                     )
+                  : null,
+                savingsVisible(snapshot.savings)
+                  ? h(SavingsCard, { t: t, savings: snapshot.savings, input: (snapshot.tokens && snapshot.tokens.input) || 0 })
                   : null,
               )
             : null,
@@ -12553,7 +12665,7 @@ window.__ModuleLoader__.load({
             { key: cat.id, className: '__rp_legendRow' },
             h('span', { className: '__rp_legendChip', 'data-cat': cat.id }),
             h('span', { className: '__rp_legendLabel' }, t('cat.' + cat.id)),
-            h('span', { className: '__rp_legendValue' }, String(ringValue(cat, model.basis))),
+            h('span', { className: '__rp_legendValue' }, h(CountUp, { value: Number(ringValue(cat, model.basis)) || 0, format: String })),
           )
         }),
       )

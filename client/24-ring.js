@@ -280,7 +280,7 @@
             { key: cat.id, className: '__rp_legendRow' },
             h('span', { className: '__rp_legendChip', 'data-cat': cat.id }),
             h('span', { className: '__rp_legendLabel' }, t('cat.' + cat.id)),
-            h('span', { className: '__rp_legendValue' }, String(ringValue(cat, model.basis))),
+            h('span', { className: '__rp_legendValue' }, h(CountUp, { value: Number(ringValue(cat, model.basis)) || 0, format: String })),
           )
         }),
       )

@@ -22,6 +22,7 @@
     function formatChars(value) {
       var n = Number(value) || 0
       if (n < 1000) return String(n)
+      if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M'
       return (n / 1000).toFixed(1) + 'k'
     }
 

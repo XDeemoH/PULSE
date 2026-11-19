@@ -40,10 +40,17 @@
       '.__rp_root[data-reveal="1"] .__rp_inner > *:nth-child(n+9){animation-delay:950ms}',
       '@keyframes __rp_mosaicIn{0%{opacity:0;filter:brightness(2.8) saturate(0) blur(5px)}12%{opacity:.9;filter:brightness(2.6) saturate(0) blur(4px)}30%{opacity:1;filter:brightness(2) saturate(.2) blur(3px)}60%{filter:brightness(1.35) saturate(.6) blur(1.4px)}85%{filter:brightness(1.08) saturate(.9) blur(.4px)}100%{opacity:1;filter:none}}',
       '.__rp_pxDefs{position:absolute;width:0;height:0;overflow:hidden}',
+      /* 1.2.1：技能 / 工具进入「运行中」的那一刻，一道琥珀色光从左扫到右（参考动效库 01 的擦除，只播一次）。
+         用背景位置移动，不移动元素本身，所以行的 overflow:visible 不会漏光。 */
+      '.__rp_root:not([data-reveal="1"]) .__rp_row[data-state=active]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,transparent 0 35%,color-mix(in srgb,var(--rp-amber) 30%,transparent) 48%,color-mix(in srgb,#fff 18%,transparent) 50%,transparent 62% 100%) no-repeat;background-size:300% 100%;animation:__rp_acquire .6s cubic-bezier(.16,1,.3,1) both}',
+      '@keyframes __rp_acquire{from{background-position:100% 0;opacity:1}75%{opacity:1}to{background-position:0 0;opacity:0}}',
+      '.__rp_root[data-motion=off] .__rp_row::after,.__rp_root[data-performance="1"] .__rp_row::after,.__rp_root[data-effect-status="off"] .__rp_row::after{content:none!important}',
       /* 关掉动效时：扫描停在一个静止的亮弧，心跳和点燃都不播 */
       '.__rp_root[data-motion=off] .__rp_ringSweep,.__rp_root[data-performance="1"] .__rp_ringSweep{animation:none}',
       '.__rp_root[data-motion=off] .__rp_ringInnerHair,.__rp_root[data-effect-status="off"] .__rp_ringInnerHair{animation:none!important}',
       '.__rp_root[data-effect-reveal="off"][data-reveal="1"] .__rp_inner > *{animation:none!important}',
+      '@media (prefers-reduced-motion:reduce){.__rp_root .__rp_row[data-state=active]::after{background:color-mix(in srgb,var(--rp-amber) 16%,transparent);animation:__rp_acquireCalm .5s ease-out both}}',
+      '@keyframes __rp_acquireCalm{from{opacity:1}to{opacity:0}}',
       '@media (prefers-reduced-motion:reduce){.__rp_ringSweep,.__rp_ringInnerHair,.__rp_ringFlash,.__rp_ringIntroMask{animation:none!important}.__rp_root[data-reveal="1"] .__rp_inner > *{animation:none!important}}',
     ].join('\n')
 
@@ -358,4 +365,58 @@
             )
           : null,
       )
+    }
+
+    /* ── 数字滚动（参考动效库 01）：计数变化时从旧值滚到新值，不闪跳 ─────────── */
+
+    function countAllowed() {
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+      } catch (error) {
+        /* 老环境没有 matchMedia */
+      }
+      return MOTION !== 'off' && prefs.mode !== 'performance' && activeEffects().statusPulse !== false
+    }
+
+    function formatPercent(value) {
+      return value + '%'
+    }
+
+    /**
+     * 首次渲染直接显示目标值；之后每次变化在 450ms 内 ease-out 滚过去（变化很大时也不更久，
+     * 免得像在加载）。中途又变了就从当前显示值接着滚。format 默认按 token 格式化。
+     */
+    function CountUp(props) {
+      var target = Number(props.value) || 0
+      var format = typeof props.format === 'function' ? props.format : formatTokens
+      var pair = React.useState(target)
+      var shown = pair[0]
+      var setShown = pair[1]
+      var shownRef = React.useRef(target)
+      shownRef.current = shown
+      React.useEffect(
+        function () {
+          var from = shownRef.current
+          if (from === target) return undefined
+          if (!countAllowed()) {
+            setShown(target)
+            return undefined
+          }
+          var begin = 0
+          var frame = 0
+          var step = function (now) {
+            if (!begin) begin = now
+            var p = Math.min(1, (now - begin) / 450)
+            var eased = 1 - Math.pow(1 - p, 3)
+            setShown(Math.round(from + (target - from) * eased))
+            if (p < 1) frame = requestAnimationFrame(step)
+          }
+          frame = requestAnimationFrame(step)
+          return function () {
+            cancelAnimationFrame(frame)
+          }
+        },
+        [target],
+      )
+      return format(shown)
     }

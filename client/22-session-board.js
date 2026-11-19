@@ -1,3 +1,34 @@
+    /** 节省卡：有停用技能或已经攒下节省时才显示。 */
+    function savingsVisible(savings) {
+      return Boolean(savings && (savings.perRequest > 0 || savings.session > 0 || savings.lifetime > 0))
+    }
+
+    /**
+     * 停用技能省下的 token：主数字是本会话，条是「输入少了多少」，脚注给每次请求和跨会话累计。
+     */
+    function SavingsCard(props) {
+      var t = props.t
+      var savings = props.savings
+      var session = savings.session || 0
+      var share = session > 0 ? Math.round((session / (session + (props.input || 0))) * 100) : 0
+      var foot = savings.lifetime != null
+        ? fill(fill(fill(t('savedFoot'), 'per', formatTokens(savings.perRequest)), 'total', formatTokens(savings.lifetime)), 'n', String(savings.lifetimeRequests || 0))
+        : fill(fill(t('savedFootNoStore'), 'per', formatTokens(savings.perRequest)), 'parked', String(savings.parked || 0))
+      return h(
+        'div',
+        { className: '__rp_telemetryCard __rp_savedCard', title: t('savedTip') },
+        h(
+          'div',
+          { className: '__rp_telemetryHead' },
+          h('span', { className: '__rp_telemetryKicker' }, 'SAVED'),
+          h('span', { className: '__rp_telemetryName' }, session > 0 ? fill(t('savedShare'), 'pct', String(share)) : t('savedLabel')),
+          h('span', { className: '__rp_telemetryValue __rp_savedValue' }, h(CountUp, { value: session })),
+        ),
+        h('div', { className: '__rp_telemetryBar __rp_savedBar' }, h('i', { style: { transform: 'scaleX(' + Math.min(1, share / 100) + ')' } })),
+        h('div', { className: '__rp_telemetryFoot' }, savings.perRequest > 0 || savings.lifetime ? foot : t('savedNone')),
+      )
+    }
+
     function SessionBoard(props) {
       var t = props.t
       var snapshot = props.snapshot
@@ -280,7 +311,7 @@
                   h(
                     'div',
                     { className: '__rp_sideValue' },
-                    Math.min(999, Math.round((snapshot.budget.chars / budgetLimitChars()) * 100)) + '%',
+                    h(CountUp, { value: Math.min(999, Math.round((snapshot.budget.chars / budgetLimitChars()) * 100)), format: formatPercent }),
                   ),
                   h(
                     'div',
@@ -315,7 +346,7 @@
                 )
               : null,
           ),
-          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput))
+          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput)) || savingsVisible(snapshot.savings)
             ? h(
                 'div',
                 { className: '__rp_telemetry', key: 'telemetry' },
@@ -379,6 +410,9 @@
                         h('b', null, formatTokens(snapshot.tokens.roundOutput)),
                       ),
                     )
+                  : null,
+                savingsVisible(snapshot.savings)
+                  ? h(SavingsCard, { t: t, savings: snapshot.savings, input: (snapshot.tokens && snapshot.tokens.input) || 0 })
                   : null,
               )
             : null,

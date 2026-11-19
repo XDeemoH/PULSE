@@ -121,3 +121,11 @@ test('profileDrift: uninstalled-but-loaded and installed-but-not-loaded bundles'
   assert.deepEqual(profileDrift(['a'], ['a']), { removed: [], added: [] })
   assert.deepEqual(profileDrift(null, undefined), { removed: [], added: [] })
 })
+
+test('parkedSaving: full catalog lines minus the cold hint, never negative', async () => {
+  const { parkedSaving } = await import('../index.js')
+  assert.deepEqual(parkedSaving([{ lineChars: 400 }, { lineChars: 200 }], 100), { fullChars: 600, netChars: 500, perRequest: 125 })
+  assert.equal(parkedSaving([{ lineChars: 40 }], 100).perRequest, 0)
+  assert.equal(parkedSaving([], 0).perRequest, 0)
+  assert.equal(parkedSaving(null, 0).perRequest, 0)
+})

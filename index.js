@@ -219,6 +219,16 @@ function openInFileManager(target, select) {
  * 插件清单与运行中的插件不一致：清单里已经删掉、但这次启动时加载过的（卸载了还没重启），
  * 以及清单里新加、但还没加载的（装了还没重启）。只比较名字，纯函数。
  */
+/**
+ * 停用技能的节省：每条停用技能启用时的目录行体积之和，减去冷层提示本身的体积，按 4 字符 ≈ 1 token。
+ * 冷层提示比省下的还多时记 0，不报负数。
+ */
+export function parkedSaving(rows, coldChars) {
+  const full = (Array.isArray(rows) ? rows : []).reduce((sum, row) => sum + (Number(row && row.lineChars) || 0), 0)
+  const net = Math.max(0, full - (Number(coldChars) || 0))
+  return { fullChars: full, netChars: net, perRequest: Math.round(net / 4) }
+}
+
 export function profileDrift(startedBundles, currentBundles) {
   const started = Array.isArray(startedBundles) ? startedBundles.filter((name) => typeof name === 'string') : []
   const current = Array.isArray(currentBundles) ? currentBundles.filter((name) => typeof name === 'string') : []
@@ -739,6 +749,8 @@ export function apply(ctx) {
   /** cwd -> 技能清单（由 skills/change 失效，不做定时刷新） */
   const skillCache = new Map()
   let flushTimer = null
+  /** 停用技能每次模型请求少带的目录 token（完整目录行 − 冷层提示），由冷层扫描更新。 */
+  let parkedSavedPerRequest = 0
 
   const get = (name) => {
     try {
@@ -884,6 +896,9 @@ export function apply(ctx) {
       state.outputTokens = (state.outputTokens || 0) + output
       state.roundInputTokens = (state.roundInputTokens || 0) + input
       state.roundOutputTokens = (state.roundOutputTokens || 0) + output
+      // 节省计数：这次请求没带上的停用技能目录。只在供应商真的报了 usage 时算一次。
+      state.requests = (state.requests || 0) + 1
+      state.savedTokens = (state.savedTokens || 0) + parkedSavedPerRequest
       markDirty()
       return
     }
@@ -1511,6 +1526,19 @@ export function apply(ctx) {
         roundInput: (state && state.roundInputTokens) || 0,
         roundOutput: (state && state.roundOutputTokens) || 0,
       },
+      /** 节省：停用技能让每次请求少带的目录 token；口径是「相比这些技能都启用」。 */
+      savings: (function () {
+        const totals = storeReady ? totalsForWrite() : {}
+        return {
+          perRequest: parkedSavedPerRequest,
+          parked: coldList.length,
+          session: (state && state.savedTokens) || 0,
+          requests: (state && state.requests) || 0,
+          lifetime: storeReady ? ((totals['saved:tokens'] && totals['saved:tokens'].n) || 0) : null,
+          lifetimeRequests: storeReady ? ((totals['saved:requests'] && totals['saved:requests'].n) || 0) : null,
+          since: lifetime.since || 0,
+        }
+      })(),
       observability: {
         skills: skills.observable,
         tools: tools.observable,
@@ -1776,7 +1804,9 @@ export function apply(ctx) {
               .replace(/\s+/g, ' ')
               .trim()
               .slice(0, 18)
-            rows.push({ name: name, directoryName: entry.name, cue: cue })
+            // 启用时它在目录里占的体积：和 catalogLineChars 同一口径（描述最多 500 字符）。
+            const lineChars = name.length + Math.min(String(front.description || '').length, CATALOG_DESCRIPTION_MAX) + 7
+            rows.push({ name: name, directoryName: entry.name, cue: cue, lineChars: lineChars })
           } catch {
             /* 目录里没有 SKILL.md 就跳过 */
           }
@@ -1792,6 +1822,7 @@ export function apply(ctx) {
       } catch {
         coldList = []
       }
+      parkedSavedPerRequest = parkedSaving(coldList, coldPromptText().length).perRequest
       coldReady = true
     }
 
@@ -3347,6 +3378,8 @@ export function apply(ctx) {
       }
       const tools = { ...(state.history && state.history.tools) }
       const skills = { ...(state.history && state.history.skills) }
+      add('saved:tokens', state.savedTokens || 0, state.lastSeen || 0, 0)
+      add('saved:requests', state.requests || 0, state.lastSeen || 0, 0)
       for (const [name, record] of Object.entries(state.tools)) {
         add('tool:' + name, record.total, record.at, record.totalMs)
         if (record.total + (record.base || 0)) tools[name] = record.total + (record.base || 0)
@@ -3367,6 +3400,8 @@ export function apply(ctx) {
         totals[key] = { n: row.n + n, at: Math.max(row.at, at || 0), ms: (row.ms || 0) + (ms || 0) }
       }
       for (const state of states.values()) {
+        add('saved:tokens', state.savedTokens || 0, state.lastSeen || 0, 0)
+        add('saved:requests', state.requests || 0, state.lastSeen || 0, 0)
         for (const [name, record] of Object.entries(state.tools)) {
           add('tool:' + name, record.total, record.at, record.totalMs)
         }

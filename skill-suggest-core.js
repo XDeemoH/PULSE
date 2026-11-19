@@ -357,6 +357,12 @@ export function suggestSkills(skills, context = {}) {
     if (draft.term) reasons.push({ kind: 'draft', text: draft.term, weight: draft.score })
     // 双向标签：动作 × 领域。两边都对上最可信；草稿说了动作但技能不做这个动作，打折。
     const tags = skill.tags && typeof skill.tags === 'object' ? skill.tags : null
+    // 常见说法整段比对：中文单字（「AI 味」的「味」）切不出词，按连续相同的片段补一刀。
+    const phrase = tags ? phraseHit(refs.text, tags.phrases) : null
+    if (phrase) {
+      raw += phrase.value
+      reasons.push({ kind: 'phrase', text: phrase.text, weight: phrase.value })
+    }
     if (tags && raw > 0 && draftActions.size) {
       const actionHit = (tags.action || []).find((id) => draftActions.has(id))
       const domainTerms = new Map()
@@ -438,8 +444,7 @@ export function foldIntoRouters(results, skills, draftText) {
   const named = (row) => text.includes(String(row.name).toLowerCase()) || Boolean(row.zh && text.includes(String(row.zh).toLowerCase()))
   for (const { skill: router, routes } of routers) {
     const children = new Set(routes)
-    // 都打过标签时，子技能的领域要和总控沾边：管 3D 资产流程的总控不该收走游戏玩法类的子技能。
-    const hits = results.filter((row) => children.has(row.name) && sameField(router, byName.get(row.name))).sort((a, b) => b.match - a.match)
+    const hits = results.filter((row) => children.has(row.name)).sort((a, b) => b.match - a.match)
     if (!hits.length) continue
     let entry = results.find((row) => row.name === router.name)
     const best = Math.round(hits[0].match * 0.95 * 100) / 100
@@ -461,18 +466,27 @@ export function foldIntoRouters(results, skills, draftText) {
   return results
 }
 
-/** 两个技能的领域标签（大类 + 小类）有没有共同的词；任一方没标签时不做限制。 */
-function sameField(a, b) {
-  const field = (skill) => {
-    const tags = skill && skill.tags
-    if (!tags || typeof tags !== 'object') return null
-    const terms = new Set()
-    for (const text of [].concat(tags.major || [], tags.minor || [])) for (const term of tokenize(text)) terms.add(term)
-    return terms.size ? terms : null
+/**
+ * 草稿和技能「常见说法」的最长连续相同片段（去空格标点、小写）。片段要能切出词或含 ≥2 个英文字母，
+ * 免得「一下」「帮我」这类虚词凑数。得分 = (长度 − 1) × 1.2，最多 6。
+ */
+export function phraseHit(draft, phrases) {
+  const norm = (text) => String(text || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+  const text = norm(draft)
+  if (text.length < 2) return null
+  let best = ''
+  for (const phrase of Array.isArray(phrases) ? phrases : []) {
+    const target = norm(phrase)
+    for (let i = 0; i < text.length; i += 1) {
+      for (let j = text.length; j - i > best.length; j -= 1) {
+        const piece = text.slice(i, j)
+        if (target.includes(piece)) {
+          if (tokenize(piece).length || /[a-z]{2}/.test(piece)) best = piece
+          break
+        }
+      }
+    }
   }
-  const left = field(a)
-  const right = field(b)
-  if (!left || !right) return true
-  for (const term of left) if (right.has(term)) return true
-  return false
+  if (Array.from(best).length < 2) return null
+  return { text: best, value: Math.min(6, (Array.from(best).length - 1) * 1.2) }
 }

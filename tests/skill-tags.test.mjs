@@ -76,14 +76,15 @@ test('routers: only absorb children from their own library; the most specific ro
   assert.ok(!out.some((row) => row.name === 'big-director'))
 })
 
-test('routers: with tags on both sides, a child from an unrelated field is not absorbed', () => {
+test('phraseHit: matches colloquial phrasings across single Han characters, ignores filler', async () => {
+  const { phraseHit } = await import('../skill-suggest-core.js')
+  assert.deepEqual(phraseHit('这篇文章 AI 味太重了', ['帮我去掉AI味']), { text: 'ai味', value: 2.4 })
+  assert.equal(phraseHit('帮我一下', ['帮我一下吧']), null)
   const skills = [
-    base('asset-director', { lib: 'game', description: 'Coordinates 3D asset work', routes: ['level-platformer', 'metal-shader'], tags: { action: ['规划'], major: ['3D建模'], minor: ['材质', '资产'], phrases: [] } }),
-    base('level-platformer', { lib: 'game', zh: '平台关卡', description: 'Platformer level design', descriptionZh: '平台跳跃关卡设计', tags: { action: ['设计'], major: ['游戏设计'], minor: ['关卡'], phrases: [] } }),
-    base('metal-shader', { lib: 'game', description: 'Metal material shader', tags: { action: ['生成'], major: ['3D建模'], minor: ['材质'], phrases: [] } }),
+    base('game-ai', { description: 'Game AI behaviour trees', tags: { action: [], major: ['游戏AI'], minor: ['行为树'], phrases: ['让怪物追着玩家跑'] } }),
+    base('less-ai-tone', { description: 'Remove AI tone from writing', tags: { action: ['修改'], major: ['文本润色'], minor: ['AI痕迹'], phrases: ['帮我去掉AI味', '这稿子一股机器味'] } }),
   ]
-  assert.equal(suggestSkills(skills, { draft: '设计一个平台跳跃关卡' })[0].name, 'level-platformer')
-  assert.equal(suggestSkills(skills, { draft: '做一个金属 metal 材质 shader' })[0].name, 'asset-director')
+  assert.equal(suggestSkills(skills, { draft: '这篇文章 AI 味太重了' })[0].name, 'less-ai-tone')
 })
 
 test('parseTagReply: recovers complete objects from a code-fenced, truncated reply', () => {

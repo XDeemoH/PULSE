@@ -117,6 +117,7 @@
       if (reason.kind === 'habit') return sdS('sdWhyHabit')
       if (reason.kind === 'picked') return sdS('sdWhyPicked')
       if (reason.kind === 'tag') return sdS('sdWhyTag', { x: reason.text })
+      if (reason.kind === 'phrase') return sdS('sdWhyPhrase', { x: reason.text })
       if (reason.kind === 'router') return sdS('sdWhyRouter', { x: reason.text })
       return ''
     }

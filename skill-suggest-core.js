@@ -468,7 +468,7 @@ export function foldIntoRouters(results, skills, draftText) {
 
 /**
  * 草稿和技能「常见说法」的最长连续相同片段（去空格标点、小写）。片段要能切出词或含 ≥2 个英文字母，
- * 免得「一下」「帮我」这类虚词凑数。得分 = (长度 − 1) × 1.2，最多 6。
+ * 免得「一下」「帮我」这类虚词凑数。至少 3 个字；得分 = (长度 − 2) × 1.5，最多 6。
  */
 export function phraseHit(draft, phrases) {
   const norm = (text) => String(text || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
@@ -487,6 +487,7 @@ export function phraseHit(draft, phrases) {
       }
     }
   }
-  if (Array.from(best).length < 2) return null
-  return { text: best, value: Math.min(6, (Array.from(best).length - 1) * 1.2) }
+  // 两个字的片段已经按词匹配过了，再算一遍只是噪音（「时间」「视频」）；三个字起才算说法对上。
+  if (Array.from(best).length < 3) return null
+  return { text: best, value: Math.min(6, (Array.from(best).length - 2) * 1.5) }
 }

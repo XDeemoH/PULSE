@@ -78,7 +78,7 @@ test('routers: only absorb children from their own library; the most specific ro
 
 test('phraseHit: matches colloquial phrasings across single Han characters, ignores filler', async () => {
   const { phraseHit } = await import('../skill-suggest-core.js')
-  assert.deepEqual(phraseHit('这篇文章 AI 味太重了', ['帮我去掉AI味']), { text: 'ai味', value: 2.4 })
+  assert.deepEqual(phraseHit('这篇文章 AI 味太重了', ['帮我去掉AI味']), { text: 'ai味', value: 1.5 })
   assert.equal(phraseHit('帮我一下', ['帮我一下吧']), null)
   const skills = [
     base('game-ai', { description: 'Game AI behaviour trees', tags: { action: [], major: ['游戏AI'], minor: ['行为树'], phrases: ['让怪物追着玩家跑'] } }),

@@ -13478,7 +13478,7 @@ window.__ModuleLoader__.load({
       '.__rp_sd{position:fixed;z-index:35;display:flex;align-items:flex-end;gap:6px;padding:7px 9px 5px 7px;border-radius:4px;box-sizing:border-box;color:#d9dee2;font-size:12px;--rp-amber:#ff7f00;background:linear-gradient(90deg,rgba(12,14,17,.70),rgba(12,14,17,.30));-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);transform:perspective(900px) rotateY(9deg);transform-origin:left center;animation:__rp_sdIn .22s cubic-bezier(.2,.8,.2,1) both;overflow:hidden}',
       '.__rp_sd::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:40%;background:linear-gradient(90deg,transparent,rgba(255,127,0,.18),transparent);pointer-events:none;opacity:0}',
       '.__rp_sd[data-scan="1"]::after{animation:__rp_sdScan .7s ease-out}',
-      '.__rp_sdSlot{all:unset;box-sizing:border-box;width:36px;cursor:pointer;text-align:center;animation:__rp_sdPop .28s cubic-bezier(.2,.9,.3,1.2) both}',
+      '.__rp_sdSlot{all:unset;box-sizing:border-box;width:36px;cursor:pointer;text-align:center;animation:__rp_sdPop .28s cubic-bezier(.16,1,.3,1) both}',
       '.__rp_sdIc{width:34px;height:34px;border-radius:3px;border:1px solid transparent;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;letter-spacing:.02em;background:rgba(255,255,255,.04);transition:border-color .15s,background .15s,transform .15s}',
       '.__rp_sdSlot:hover .__rp_sdIc,.__rp_sdSlot:focus-visible .__rp_sdIc{background:var(--rp-amber);color:#1a0f00}',
       '.__rp_sdSlot[data-off="1"] .__rp_sdIc{border-color:rgba(255,255,255,.14);border-style:dashed;background:transparent;color:#7d868c}',
@@ -13498,7 +13498,6 @@ window.__ModuleLoader__.load({
       '.__rp_sdItem:hover{background:rgba(255,255,255,.06)}',
       '.__rp_sdItem[data-sel="1"]{border-color:var(--rp-amber);background:rgba(255,127,0,.12);color:#ffd3a6}',
       '.__rp_sdItem[data-off="1"]{color:#7d868c}',
-      '.__rp_sdDetail{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.10);display:flex;justify-content:space-between;gap:12px}',
       '.__rp_sdWhy{display:inline-block;margin-top:5px;padding:1px 8px;border-radius:6px;background:rgba(255,127,0,.14);color:#ffbf80;font-size:11.5px}',
       '.__rp_sdKeys{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;color:#7d868c;font-size:11.5px}',
       '.__rp_sdMsg{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(255,127,0,.10);border:1px solid rgba(255,127,0,.28);color:#ffd3a6;line-height:1.5}',
@@ -13851,8 +13850,8 @@ window.__ModuleLoader__.load({
       '.__rp_sdTileMark{position:absolute;top:4px;right:4px;color:#9aa3a9;display:flex}',
       '.__rp_sdTileMatch{position:absolute;left:6px;right:6px;bottom:2px;height:2px;background:rgba(255,255,255,.08)}',
       '.__rp_sdTileMatch i{display:block;height:100%;background:rgba(255,127,0,.75)}',
-      '.__rp_sdDetail{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;padding:14px 20px 14px;border-left:1px solid var(--sd-line);animation:__rp_sdDetailIn .24s cubic-bezier(.16,1,.3,1) both}',
-      '.__rp_sdDetail h4{margin:0;font-size:18px;font-weight:600;color:#f6f7f8;line-height:1.3;text-wrap:balance}',
+      '.__rp_sdInfo{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;padding:14px 20px 14px;border-left:1px solid var(--sd-line);animation:__rp_sdInfoIn .24s cubic-bezier(.16,1,.3,1) both}',
+      '.__rp_sdInfo h4{margin:0;font-size:18px;font-weight:600;color:#f6f7f8;line-height:1.3;text-wrap:balance}',
       '.__rp_sdSub{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--sd-dim);font-size:12px}',
       '.__rp_sdSub b{font-weight:500;color:#ffbf80}',
       '.__rp_sdSub code{font:11.5px ui-monospace,Consolas,monospace;color:#aab3b9}',
@@ -13883,14 +13882,14 @@ window.__ModuleLoader__.load({
       '.__rp_sdWinFoot kbd{font:10.5px ui-monospace,Consolas,monospace;padding:1px 5px;margin-right:5px;border:1px solid rgba(255,255,255,.2);border-radius:2px;color:#dfe3e6}',
       '.__rp_sdWinFoot .__rp_sdTagLine{margin-left:auto;display:flex;align-items:center;gap:10px}',
       '.__rp_sdEmptyWin{padding:28px 18px;color:var(--sd-dim);line-height:1.6}',
-      '@container (max-width:600px){.__rp_sdWinBody{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.__rp_sdLibs{max-height:42%;}.__rp_sdDetail{border-left:0;border-top:1px solid var(--sd-line)}.__rp_sdWinFoot .__rp_sdKeyHint{display:none}}',
+      '@container (max-width:600px){.__rp_sdWinBody{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.__rp_sdLibs{max-height:42%;}.__rp_sdInfo{border-left:0;border-top:1px solid var(--sd-line)}.__rp_sdWinFoot .__rp_sdKeyHint{display:none}}',
       '@keyframes __rp_sdWinIn{0%{opacity:0;clip-path:inset(0 100% 0 0);transform:perspective(1600px) rotateY(11deg) translateX(-14px);filter:blur(8px)}55%{opacity:1;filter:blur(0)}100%{opacity:1;clip-path:inset(0 0 0 0);transform:perspective(1600px) rotateY(3deg)}}',
       '@keyframes __rp_sdWinOut{to{opacity:0;transform:perspective(1600px) rotateY(3deg) translateY(8px)}}',
       '@keyframes __rp_sdTileIn{from{opacity:0;transform:translateY(8px)}}',
-      '@keyframes __rp_sdDetailIn{from{opacity:0;transform:translateX(10px)}}',
-      '.__rp_sdWin[data-calm="1"],.__rp_sdWin[data-calm="1"] .__rp_sdTile,.__rp_sdWin[data-calm="1"] .__rp_sdDetail{animation:none}',
+      '@keyframes __rp_sdInfoIn{from{opacity:0;transform:translateX(10px)}}',
+      '.__rp_sdWin[data-calm="1"],.__rp_sdWin[data-calm="1"] .__rp_sdTile,.__rp_sdWin[data-calm="1"] .__rp_sdInfo{animation:none}',
       '.__rp_sdWin[data-calm="1"]{transform:none}',
-      '@media (prefers-reduced-motion:reduce){.__rp_sdWin,.__rp_sdTile,.__rp_sdDetail{animation:none!important}.__rp_sdWin{transform:none}.__rp_sdTile::before,.__rp_sdStatBar i{transition:none}}',
+      '@media (prefers-reduced-motion:reduce){.__rp_sdWin,.__rp_sdTile,.__rp_sdInfo{animation:none!important}.__rp_sdWin{transform:none}.__rp_sdTile::before,.__rp_sdStatBar i{transition:none}}',
       'html[data-rp-scheme="light"] .__rp_sdWin{--rp-amber:#b35500;--sd-line:rgba(20,24,28,.10);--sd-dim:#5d666d;color:#1b1f24;background:linear-gradient(100deg,rgba(255,253,248,.88),rgba(255,253,248,.72) 60%,rgba(255,253,248,.6));box-shadow:0 24px 60px -18px rgba(40,30,10,.28)}',
       'html[data-rp-scheme="light"] .__rp_sdWin :is(h2,h4,.__rp_sdTileGlyph,.__rp_sdStats dd,.__rp_sdMod,.__rp_sdAct,.__rp_sdWhyLine,.__rp_sdWinFoot kbd){color:#1b1f24}',
       'html[data-rp-scheme="light"] .__rp_sdWin :is(.__rp_sdTile,.__rp_sdMod,.__rp_sdAct,.__rp_sdWinFoot kbd){border-color:rgba(20,24,28,.16)}',
@@ -14036,7 +14035,7 @@ window.__ModuleLoader__.load({
         var reasons = (selected.reasons || []).map(sdReason).filter(Boolean)
         detail = h(
           'div',
-          { className: '__rp_sdDetail', key: calm ? 'detail' : selected.name, 'aria-live': 'polite' },
+          { className: '__rp_sdInfo', key: calm ? 'detail' : selected.name, 'aria-live': 'polite' },
           h('h4', null, sdLabel(selected)),
           h(
             'div',
@@ -14570,13 +14569,17 @@ window.__ModuleLoader__.load({
           if (!open || !props.card) return undefined
           var card = props.card
           var onType = function (event) {
-            if (event.type === 'compositionstart' || event.key === 'Backspace' || event.key === 'Enter' || (event.key && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)) close()
+            if (event.type === 'compositionstart' || event.type === 'input' || event.type === 'paste' || event.key === 'Backspace' || event.key === 'Enter' || (event.key && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)) close()
           }
           card.addEventListener('keydown', onType, true)
           card.addEventListener('compositionstart', onType, true)
+          card.addEventListener('input', onType, true)
+          card.addEventListener('paste', onType, true)
           return function () {
             card.removeEventListener('keydown', onType, true)
             card.removeEventListener('compositionstart', onType, true)
+            card.removeEventListener('input', onType, true)
+            card.removeEventListener('paste', onType, true)
           }
         },
         [open, close, props.card],

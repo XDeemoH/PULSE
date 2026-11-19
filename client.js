@@ -120,10 +120,11 @@ window.__ModuleLoader__.load({
       tokenTotal: '累计输入/输出',
       tokenTip: '供应商 usage 的实测 token；没有 usage 时不显示，不估算。',
       savedLabel: '停用技能省下',
+      savedPerReq: ' / 次',
       savedShare: '本会话输入少了 {pct}%',
       savedNone: '还没有停用的技能',
       savedFoot: '每次请求 −{per} · 累计 {total}（{n} 次请求）',
-      savedFootNoStore: '每次请求 −{per} · {parked} 个技能停用中',
+      savedFootNoStore: '{parked} 个技能停用中 · 发消息后开始累计',
       savedTip: '口径：相比这些停用技能都启用。它们启用时每次请求都要带上名字和说明（每条最多 500 字符），停用后只剩冷层的一行提示；差值 × 模型请求次数 = 省下的 token（4 字符 ≈ 1 token 估算）。DeepSeek 对重复前缀有缓存折扣，所以实际省下的钱比 token 数显示的少；省下的上下文空间是实打实的。从推荐栏启用技能后，每次请求的节省会随之变小。',
       costTitle: '成本估算',
       costTotal: '预计 {n} tok',
@@ -798,10 +799,11 @@ window.__ModuleLoader__.load({
       tokenTotal: 'total I/O',
       tokenTip: 'Provider usage tokens; hidden when usage is absent, never estimated.',
       savedLabel: 'Saved by parking',
+      savedPerReq: ' / req',
       savedShare: 'Input this session is {pct}% smaller',
       savedNone: 'No parked skills yet',
       savedFoot: '−{per} per request · {total} total ({n} requests)',
-      savedFootNoStore: '−{per} per request · {parked} skills parked',
+      savedFootNoStore: '{parked} skills parked · counting starts with your next message',
       savedTip: 'Compared with all parked skills enabled. Enabled, each would add its name and description (500 chars max) to every request; parked, only a one-line cold-index hint remains. The difference × model requests = tokens saved (estimated at 4 chars per token). DeepSeek discounts cached prefixes, so the money saved is smaller than the token count suggests; the context space saved is real. Enabling skills from the dock shrinks the per-request saving.',
       costTitle: 'Cost estimate',
       costTotal: '~{n} tok',
@@ -11178,7 +11180,7 @@ window.__ModuleLoader__.load({
       var savings = props.savings
       var session = savings.session || 0
       var share = session > 0 ? Math.round((session / (session + (props.input || 0))) * 100) : 0
-      var foot = savings.lifetime != null
+      var foot = savings.lifetimeRequests > 0
         ? fill(fill(fill(t('savedFoot'), 'per', formatTokens(savings.perRequest)), 'total', formatTokens(savings.lifetime)), 'n', String(savings.lifetimeRequests || 0))
         : fill(fill(t('savedFootNoStore'), 'per', formatTokens(savings.perRequest)), 'parked', String(savings.parked || 0))
       return h(
@@ -11189,7 +11191,7 @@ window.__ModuleLoader__.load({
           { className: '__rp_telemetryHead' },
           h('span', { className: '__rp_telemetryKicker' }, 'SAVED'),
           h('span', { className: '__rp_telemetryName' }, session > 0 ? fill(t('savedShare'), 'pct', String(share)) : t('savedLabel')),
-          h('span', { className: '__rp_telemetryValue __rp_savedValue' }, h(CountUp, { value: session })),
+          h('span', { className: '__rp_telemetryValue __rp_savedValue' }, session > 0 ? h(CountUp, { value: session }) : '−' + formatTokens(savings.perRequest) + t('savedPerReq')),
         ),
         h('div', { className: '__rp_telemetryBar __rp_savedBar' }, h('i', { style: { transform: 'scaleX(' + Math.min(1, share / 100) + ')' } })),
         h('div', { className: '__rp_telemetryFoot' }, savings.perRequest > 0 || savings.lifetime ? foot : t('savedNone')),

@@ -11,7 +11,7 @@
       var savings = props.savings
       var session = savings.session || 0
       var share = session > 0 ? Math.round((session / (session + (props.input || 0))) * 100) : 0
-      var foot = savings.lifetime != null
+      var foot = savings.lifetimeRequests > 0
         ? fill(fill(fill(t('savedFoot'), 'per', formatTokens(savings.perRequest)), 'total', formatTokens(savings.lifetime)), 'n', String(savings.lifetimeRequests || 0))
         : fill(fill(t('savedFootNoStore'), 'per', formatTokens(savings.perRequest)), 'parked', String(savings.parked || 0))
       return h(
@@ -22,7 +22,7 @@
           { className: '__rp_telemetryHead' },
           h('span', { className: '__rp_telemetryKicker' }, 'SAVED'),
           h('span', { className: '__rp_telemetryName' }, session > 0 ? fill(t('savedShare'), 'pct', String(share)) : t('savedLabel')),
-          h('span', { className: '__rp_telemetryValue __rp_savedValue' }, h(CountUp, { value: session })),
+          h('span', { className: '__rp_telemetryValue __rp_savedValue' }, session > 0 ? h(CountUp, { value: session }) : '−' + formatTokens(savings.perRequest) + t('savedPerReq')),
         ),
         h('div', { className: '__rp_telemetryBar __rp_savedBar' }, h('i', { style: { transform: 'scaleX(' + Math.min(1, share / 100) + ')' } })),
         h('div', { className: '__rp_telemetryFoot' }, savings.perRequest > 0 || savings.lifetime ? foot : t('savedNone')),

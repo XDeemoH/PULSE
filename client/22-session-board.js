@@ -1,3 +1,42 @@
+    /** 固定开销卡：有可估算的目录或工具说明时显示。 */
+    function fixedVisible(cost) {
+      return Boolean(cost && cost.totalTokens > 0)
+    }
+
+    /**
+     * 每次请求都要原样带上的部分：技能目录 + 工具说明（估算）。条分两段：技能（琥珀）和工具（灰），
+     * 悬停列出最占体积的几项。原来的「成本估算」整段并到这里：它很少变化，不值得一整块面板。
+     */
+    function FixedCard(props) {
+      var t = props.t
+      var cost = props.cost
+      var total = cost.totalTokens || 0
+      var skills = cost.skillTokens || 0
+      var tools = cost.toolTokens != null ? cost.toolTokens : Math.max(0, total - skills)
+      var skillShare = total > 0 ? skills / total : 0
+      var top = (cost.top || []).map(function (row) {
+        return nameOf(row.kind, row.name) + '  ~' + formatTokens(row.tokens)
+      })
+      var rmb = prefs.pricing.inputPerM > 0 ? ' · ≈¥' + formatRmb((total / 1000000) * prefs.pricing.inputPerM) : ''
+      return h(
+        'div',
+        { className: '__rp_telemetryCard __rp_fixedCard', title: t('fixedTip') + (top.length ? '\n\n' + t('fixedTop') + '\n' + top.join('\n') : '') },
+        h(
+          'div',
+          { className: '__rp_telemetryHead' },
+          h('span', { className: '__rp_telemetryKicker' }, 'FIXED'),
+          h('span', { className: '__rp_telemetryName' }, t('fixedLabel')),
+          h('span', { className: '__rp_telemetryValue' }, h(CountUp, { value: total }), rmb),
+        ),
+        h(
+          'div',
+          { className: '__rp_fixedBar', 'aria-hidden': 'true' },
+          h('i', { className: '__rp_fixedSkills', style: { transform: 'scaleX(' + skillShare + ')' } }),
+        ),
+        h('div', { className: '__rp_telemetryFoot' }, fill(fill(t('fixedFoot'), 'tools', formatTokens(tools)), 'skills', formatTokens(skills))),
+      )
+    }
+
     /** 节省卡：有停用技能或已经攒下节省时才显示。 */
     function savingsVisible(savings) {
       return Boolean(savings && (savings.perRequest > 0 || savings.session > 0 || savings.lifetime > 0))
@@ -346,7 +385,7 @@
                 )
               : null,
           ),
-          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput)) || savingsVisible(snapshot.savings)
+          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput)) || savingsVisible(snapshot.savings) || fixedVisible(snapshot.cost)
             ? h(
                 'div',
                 { className: '__rp_telemetry', key: 'telemetry' },
@@ -411,6 +450,7 @@
                       ),
                     )
                   : null,
+                fixedVisible(snapshot.cost) ? h(FixedCard, { t: t, cost: snapshot.cost }) : null,
                 savingsVisible(snapshot.savings)
                   ? h(SavingsCard, { t: t, savings: snapshot.savings, input: (snapshot.tokens && snapshot.tokens.input) || 0 })
                   : null,
@@ -446,39 +486,6 @@
               }),
             ),
           ),
-        )
-      }
-
-      // 成本估算：明确标注是提示词估算，不是供应商账单。
-      if (snapshot.cost && snapshot.cost.top && snapshot.cost.top.length) {
-        nodes.push(
-          h(GroupSection, {
-            key: 'cost',
-            id: 'cost',
-            t: t,
-            defaultOpen: false,
-            title: t('costTitle'),
-            count:
-              fill(t('costTotal'), 'n', formatTokens(snapshot.cost.totalTokens)) +
-              (prefs.pricing.inputPerM > 0
-                ? ' · ≈¥' + formatRmb((snapshot.cost.totalTokens / 1000000) * prefs.pricing.inputPerM) + ' ' + t('costRmbTip')
-                : ' · ' + t('costRmbUnset')),
-            body: h(
-              'div',
-              { className: '__rp_section' },
-              h('div', { className: '__rp_sheetHint' }, t('costHint')),
-              snapshot.cost.top.map(function (row) {
-                return h(
-                  'div',
-                  { key: row.kind + ':' + row.name, className: '__rp_row', 'data-state': 'idle' },
-                  h('span', { className: '__rp_dot', 'aria-hidden': 'true' }),
-                  h('span', { className: '__rp_name' }, nameOf(row.kind, row.name)),
-                  h('span', { className: '__rp_costTag', title: t('costRowTip') }, '~' + formatTokens(row.tokens) + ' tok'),
-                  h('span', { className: '__rp_rowMeta' }, row.kind === 'skill' ? t('costKindSkill') : t('costKindTool')),
-                )
-              }),
-            ),
-          }),
         )
       }
 

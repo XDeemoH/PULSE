@@ -119,6 +119,10 @@ window.__ModuleLoader__.load({
       tokenRound: '本轮输入/输出',
       tokenTotal: '累计输入/输出',
       tokenTip: '供应商 usage 的实测 token；没有 usage 时不显示，不估算。',
+      fixedLabel: '每次请求固定开销',
+      fixedFoot: '工具说明 {tools} · 技能目录 {skills}',
+      fixedTip: '每发一条消息都要原样带给模型的部分（估算）：已启用技能的名字和说明，加上各插件注册的工具说明。只在装卸插件、启停技能时变化。条上琥珀色是技能目录，灰色是工具说明。不是供应商账单。',
+      fixedTop: '最占体积的几项：',
       savedLabel: '停用技能省下',
       savedPerReq: ' / 次',
       savedShare: '本会话输入少了 {pct}%',
@@ -682,6 +686,20 @@ window.__ModuleLoader__.load({
       sdInsert: "插入",
       sdEnableInsert: "启用并插入",
       sdWhyDraft: "提到「{x}」",
+      sdReady: "可直接用",
+      sdRouterHands: "会交给",
+      sdStats: "数据",
+      sdStatMatch: "匹配度",
+      sdStatSize: "目录体积",
+      sdStatBudget: "目录预算",
+      sdStatBudgetAfter: "启用后预算",
+      sdStatUses: "用过",
+      sdHide: "不再推荐",
+      sdWinMeta: "{n} 项 · 目录 {live} / {limit}",
+      sdKeyUse: "使用",
+      sdKeyMove: "切换",
+      sdKeyClose: "关闭",
+      sdKeyType: "直接打字会收起",
       sdWhyTag: "对上「{x}」",
       sdWhyPhrase: "像在说「{x}」",
       sdWhyAnchor: "提到了「{x}」",
@@ -813,6 +831,10 @@ window.__ModuleLoader__.load({
       tokenRound: 'round I/O',
       tokenTotal: 'total I/O',
       tokenTip: 'Provider usage tokens; hidden when usage is absent, never estimated.',
+      fixedLabel: 'Fixed cost per request',
+      fixedFoot: 'tool schemas {tools} · skill catalog {skills}',
+      fixedTip: 'What every message carries to the model unchanged (estimate): enabled skill names and descriptions plus tool schemas from plugins. Changes only when plugins or skills change. Amber is the skill catalog, grey is tool schemas. Not a provider bill.',
+      fixedTop: 'Largest items:',
       savedLabel: 'Saved by parking',
       savedPerReq: ' / req',
       savedShare: 'Input this session is {pct}% smaller',
@@ -1376,6 +1398,20 @@ window.__ModuleLoader__.load({
       sdInsert: "Insert",
       sdEnableInsert: "Enable and insert",
       sdWhyDraft: "mentions \"{x}\"",
+      sdReady: "ready",
+      sdRouterHands: "Hands off to",
+      sdStats: "Numbers",
+      sdStatMatch: "Match",
+      sdStatSize: "Catalog size",
+      sdStatBudget: "Catalog budget",
+      sdStatBudgetAfter: "Budget if enabled",
+      sdStatUses: "Used",
+      sdHide: "Stop suggesting",
+      sdWinMeta: "{n} picks · catalog {live} / {limit}",
+      sdKeyUse: "use",
+      sdKeyMove: "move",
+      sdKeyClose: "close",
+      sdKeyType: "typing closes this",
       sdWhyTag: "matches \"{x}\"",
       sdWhyPhrase: "sounds like \"{x}\"",
       sdWhyAnchor: "mentions \"{x}\"",
@@ -2023,6 +2059,9 @@ window.__ModuleLoader__.load({
       '.__rp_telemetryName{flex:1 1 auto;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.__rp_telemetryValue{flex:none;font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}',
       '.__rp_savedCard{grid-column:1/-1}',
+      '.__rp_fixedBar{position:relative;height:3px;margin:7px 0 5px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 28%,transparent);overflow:hidden}',
+      '.__rp_fixedSkills{position:absolute;inset:0;display:block;transform-origin:left center;background:var(--rp-amber);transition:transform .6s cubic-bezier(.22,1,.36,1)}',
+      '@media (prefers-reduced-motion: reduce){.__rp_fixedSkills{transition:none}}',
       '.__rp_savedValue{color:var(--rp-amber)}',
       '.__rp_savedBar i{display:block;height:100%;width:100%;transform-origin:left center;background:var(--rp-amber);transition:transform .6s cubic-bezier(.22,1,.36,1)}',
       '@media (prefers-reduced-motion: reduce){.__rp_savedBar i{transition:none}}',
@@ -11200,6 +11239,45 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** 固定开销卡：有可估算的目录或工具说明时显示。 */
+    function fixedVisible(cost) {
+      return Boolean(cost && cost.totalTokens > 0)
+    }
+
+    /**
+     * 每次请求都要原样带上的部分：技能目录 + 工具说明（估算）。条分两段：技能（琥珀）和工具（灰），
+     * 悬停列出最占体积的几项。原来的「成本估算」整段并到这里：它很少变化，不值得一整块面板。
+     */
+    function FixedCard(props) {
+      var t = props.t
+      var cost = props.cost
+      var total = cost.totalTokens || 0
+      var skills = cost.skillTokens || 0
+      var tools = cost.toolTokens != null ? cost.toolTokens : Math.max(0, total - skills)
+      var skillShare = total > 0 ? skills / total : 0
+      var top = (cost.top || []).map(function (row) {
+        return nameOf(row.kind, row.name) + '  ~' + formatTokens(row.tokens)
+      })
+      var rmb = prefs.pricing.inputPerM > 0 ? ' · ≈¥' + formatRmb((total / 1000000) * prefs.pricing.inputPerM) : ''
+      return h(
+        'div',
+        { className: '__rp_telemetryCard __rp_fixedCard', title: t('fixedTip') + (top.length ? '\n\n' + t('fixedTop') + '\n' + top.join('\n') : '') },
+        h(
+          'div',
+          { className: '__rp_telemetryHead' },
+          h('span', { className: '__rp_telemetryKicker' }, 'FIXED'),
+          h('span', { className: '__rp_telemetryName' }, t('fixedLabel')),
+          h('span', { className: '__rp_telemetryValue' }, h(CountUp, { value: total }), rmb),
+        ),
+        h(
+          'div',
+          { className: '__rp_fixedBar', 'aria-hidden': 'true' },
+          h('i', { className: '__rp_fixedSkills', style: { transform: 'scaleX(' + skillShare + ')' } }),
+        ),
+        h('div', { className: '__rp_telemetryFoot' }, fill(fill(t('fixedFoot'), 'tools', formatTokens(tools)), 'skills', formatTokens(skills))),
+      )
+    }
+
     /** 节省卡：有停用技能或已经攒下节省时才显示。 */
     function savingsVisible(savings) {
       return Boolean(savings && (savings.perRequest > 0 || savings.session > 0 || savings.lifetime > 0))
@@ -11548,7 +11626,7 @@ window.__ModuleLoader__.load({
                 )
               : null,
           ),
-          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput)) || savingsVisible(snapshot.savings)
+          snapshot.context || (snapshot.tokens && (snapshot.tokens.roundInput || snapshot.tokens.roundOutput)) || savingsVisible(snapshot.savings) || fixedVisible(snapshot.cost)
             ? h(
                 'div',
                 { className: '__rp_telemetry', key: 'telemetry' },
@@ -11613,6 +11691,7 @@ window.__ModuleLoader__.load({
                       ),
                     )
                   : null,
+                fixedVisible(snapshot.cost) ? h(FixedCard, { t: t, cost: snapshot.cost }) : null,
                 savingsVisible(snapshot.savings)
                   ? h(SavingsCard, { t: t, savings: snapshot.savings, input: (snapshot.tokens && snapshot.tokens.input) || 0 })
                   : null,
@@ -11648,39 +11727,6 @@ window.__ModuleLoader__.load({
               }),
             ),
           ),
-        )
-      }
-
-      // 成本估算：明确标注是提示词估算，不是供应商账单。
-      if (snapshot.cost && snapshot.cost.top && snapshot.cost.top.length) {
-        nodes.push(
-          h(GroupSection, {
-            key: 'cost',
-            id: 'cost',
-            t: t,
-            defaultOpen: false,
-            title: t('costTitle'),
-            count:
-              fill(t('costTotal'), 'n', formatTokens(snapshot.cost.totalTokens)) +
-              (prefs.pricing.inputPerM > 0
-                ? ' · ≈¥' + formatRmb((snapshot.cost.totalTokens / 1000000) * prefs.pricing.inputPerM) + ' ' + t('costRmbTip')
-                : ' · ' + t('costRmbUnset')),
-            body: h(
-              'div',
-              { className: '__rp_section' },
-              h('div', { className: '__rp_sheetHint' }, t('costHint')),
-              snapshot.cost.top.map(function (row) {
-                return h(
-                  'div',
-                  { key: row.kind + ':' + row.name, className: '__rp_row', 'data-state': 'idle' },
-                  h('span', { className: '__rp_dot', 'aria-hidden': 'true' }),
-                  h('span', { className: '__rp_name' }, nameOf(row.kind, row.name)),
-                  h('span', { className: '__rp_costTag', title: t('costRowTip') }, '~' + formatTokens(row.tokens) + ' tok'),
-                  h('span', { className: '__rp_rowMeta' }, row.kind === 'skill' ? t('costKindSkill') : t('costKindTool')),
-                )
-              }),
-            ),
-          }),
         )
       }
 
@@ -13609,13 +13655,14 @@ window.__ModuleLoader__.load({
             }
             var next = {
               left: Math.round(rect.left),
+              right: Math.round(rect.right),
               top: Math.round(rect.top),
               bottom: Math.round(window.innerHeight - rect.bottom),
               gutter: Math.round(rect.left - Math.max(0, colRect.left)),
               floor: Math.round(Math.max(0, colRect.left)),
             }
             setGeo(function (previous) {
-              if (previous && previous.left === next.left && previous.top === next.top && previous.bottom === next.bottom && previous.gutter === next.gutter) return previous
+              if (previous && previous.left === next.left && previous.right === next.right && previous.top === next.top && previous.bottom === next.bottom && previous.gutter === next.gutter) return previous
               return next
             })
           }
@@ -13763,180 +13810,428 @@ window.__ModuleLoader__.load({
       'html[data-rp-scheme="light"] :is(.__rp_sd,.__rp_sdPanel){background:linear-gradient(90deg,rgba(255,253,247,.82),rgba(255,253,247,.40))}',
     ].join('\n')
 
-    function SkillDockPanel(props) {
+    /* ── 展开后的大窗口：参考《全境封锁》技能界面——左边按库排成方格列，右边是选中技能的详情 ──
+     *
+     * 交互按人的习惯来：
+     * - 鼠标移到方格上就预览（不用点），单击选定，双击或 Enter 直接用；右键不再推荐。
+     * - 窗口盖在对话上方，但点窗口外任何地方、或在输入框里开始打字，立刻收起，不挡输入也不挡阅读。
+     * - 窗口获得焦点时方向键切换、Enter 使用、Esc 关闭；按下普通字符键也会收起并把焦点还给输入框。
+     * 动效（动效库 02 遮罩展开 + 03 错落升起 + 01 数字滚动）：打开时玻璃面板从左向右擦开、轻微倾斜落定，
+     * 方格错落升起（总延迟封顶 260ms）；换选中项时详情从右侧淡入，数字滚到新值。关闭比打开快。
+     */
+    var SD_WIN_CSS = [
+      '.__rp_sdWin{position:fixed;z-index:36;box-sizing:border-box;display:flex;flex-direction:column;color:#dfe3e6;font-size:12.5px;--rp-amber:#ff7f00;--sd-line:rgba(255,255,255,.08);--sd-dim:#8b949a;background:linear-gradient(100deg,rgba(13,15,18,.80),rgba(13,15,18,.62) 60%,rgba(13,15,18,.50));-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);border-radius:3px;box-shadow:0 24px 60px -18px rgba(0,0,0,.6);transform:perspective(1600px) rotateY(3deg);transform-origin:left bottom;outline:none;container-type:inline-size;animation:__rp_sdWinIn .42s cubic-bezier(.16,1,.3,1) both}',
+      '.__rp_sdWin::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,var(--rp-amber),rgba(255,127,0,.25) 40%,transparent 80%)}',
+      '.__rp_sdWin[data-closing="1"]{animation:__rp_sdWinOut .14s ease-in both}',
+      '.__rp_sdWin ::selection{background:rgba(255,127,0,.35);color:#fff}',
+      '.__rp_sdWinHead{display:flex;align-items:baseline;gap:12px;padding:14px 18px 10px}',
+      '.__rp_sdWinHead h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.08em;color:#f1f3f5}',
+      '.__rp_sdWinMeta{flex:1;min-width:0;color:var(--sd-dim);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.__rp_sdWinX{all:unset;cursor:pointer;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:3px;color:var(--sd-dim)}',
+      '.__rp_sdWinX:hover{color:#fff;background:rgba(255,255,255,.08)}',
+      '.__rp_sdWinX:focus-visible,.__rp_sdTile:focus-visible,.__rp_sdAct:focus-visible{outline:1px solid var(--rp-amber);outline-offset:2px}',
+      '.__rp_sdWinBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0;border-top:1px solid var(--sd-line)}',
+      '.__rp_sdLibs{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;padding:12px 18px 14px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:16px 22px}',
+      '.__rp_sdLib{min-width:0}',
+      '.__rp_sdLib h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font-size:11.5px;font-weight:500;letter-spacing:.06em;color:var(--sd-dim);white-space:nowrap}',
+      '.__rp_sdLib h3 span{max-width:180px;overflow:hidden;text-overflow:ellipsis}',
+      '.__rp_sdLibAll{all:unset;cursor:pointer;font-size:11px;letter-spacing:0;color:var(--rp-amber)}',
+      '.__rp_sdLibAll:hover{text-decoration:underline;text-underline-offset:3px}',
+      '.__rp_sdTiles{display:grid;grid-template-columns:repeat(3,64px);gap:8px}',
+      '.__rp_sdTile{all:unset;position:relative;box-sizing:border-box;width:64px;height:64px;padding:8px 4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;cursor:pointer;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);border-radius:2px;transition:background .15s ease-out,border-color .15s ease-out,transform .15s ease-out;animation:__rp_sdTileIn .34s cubic-bezier(.16,1,.3,1) both}',
+      '.__rp_sdTile:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}',
+      '.__rp_sdTile[data-off="1"]{background:transparent;border-style:dashed;border-color:rgba(255,255,255,.16)}',
+      '.__rp_sdTile[data-sel="1"]{background:rgba(255,127,0,.16);border-color:rgba(255,127,0,.7)}',
+      '.__rp_sdTile::before{content:"";position:absolute;left:-1px;right:-1px;top:-1px;height:3px;background:var(--rp-amber);transform:scaleX(0);transform-origin:left center;transition:transform .2s cubic-bezier(.16,1,.3,1)}',
+      '.__rp_sdTile[data-sel="1"]::before{transform:scaleX(1)}',
+      '.__rp_sdTileGlyph{font-size:15px;font-weight:600;letter-spacing:.02em;color:#f1f3f5;line-height:1.2}',
+      '.__rp_sdTile[data-off="1"] .__rp_sdTileGlyph{color:#9aa3a9}',
+      '.__rp_sdTileName{width:100%;text-align:center;font-size:10.5px;color:var(--sd-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.__rp_sdTile[data-sel="1"] .__rp_sdTileName{color:#ffd9b0}',
+      '.__rp_sdTileMark{position:absolute;top:4px;right:4px;color:#9aa3a9;display:flex}',
+      '.__rp_sdTileMatch{position:absolute;left:6px;right:6px;bottom:2px;height:2px;background:rgba(255,255,255,.08)}',
+      '.__rp_sdTileMatch i{display:block;height:100%;background:rgba(255,127,0,.75)}',
+      '.__rp_sdDetail{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;padding:14px 20px 14px;border-left:1px solid var(--sd-line);animation:__rp_sdDetailIn .24s cubic-bezier(.16,1,.3,1) both}',
+      '.__rp_sdDetail h4{margin:0;font-size:18px;font-weight:600;color:#f6f7f8;line-height:1.3;text-wrap:balance}',
+      '.__rp_sdSub{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--sd-dim);font-size:12px}',
+      '.__rp_sdSub b{font-weight:500;color:#ffbf80}',
+      '.__rp_sdSub code{font:11.5px ui-monospace,Consolas,monospace;color:#aab3b9}',
+      '.__rp_sdWhyLine{margin:12px 0 0;color:#c9cfd3;line-height:1.6}',
+      '.__rp_sdWhyLine span + span::before{content:" · ";color:var(--sd-dim)}',
+      '.__rp_sdDesc{margin:8px 0 0;color:var(--sd-dim);line-height:1.6;max-width:62ch;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
+      '.__rp_sdSec{margin:16px 0 8px;font-size:11.5px;font-weight:500;letter-spacing:.06em;color:var(--sd-dim)}',
+      '.__rp_sdMods{display:flex;flex-wrap:wrap;gap:6px}',
+      '.__rp_sdMod{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;border:1px solid rgba(255,255,255,.1);border-radius:2px;color:#dfe3e6}',
+      '.__rp_sdMod[data-off="1"]{border-style:dashed;color:#9aa3a9}',
+      '.__rp_sdStats{display:grid;grid-template-columns:auto 1fr auto;gap:6px 14px;font-variant-numeric:tabular-nums;font-size:12.5px}',
+      '.__rp_sdStats dt{color:var(--sd-dim)}',
+      '.__rp_sdStats dd{margin:0;text-align:right;color:#eef1f3}',
+      '.__rp_sdStats dd[data-warn="1"]{color:#ff9d7a}',
+      '.__rp_sdStatBar{align-self:center;height:3px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}',
+      '.__rp_sdStatBar i{position:absolute;inset:0;transform-origin:left center;background:var(--rp-amber);transition:transform .45s cubic-bezier(.16,1,.3,1)}',
+      '.__rp_sdStatBar i[data-warn="1"]{background:#ff7a59}',
+      '.__rp_sdActs{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}',
+      '.__rp_sdAct{all:unset;box-sizing:border-box;cursor:pointer;padding:6px 14px;font-size:12.5px;border:1px solid rgba(255,255,255,.18);border-radius:2px;color:#eef1f3;transition:background .15s ease-out,border-color .15s ease-out,color .15s ease-out}',
+      '.__rp_sdAct:hover{border-color:var(--rp-amber)}',
+      '.__rp_sdAct[data-primary="1"]{background:var(--rp-amber);border-color:var(--rp-amber);color:#1a0f00;font-weight:600}',
+      '.__rp_sdAct[data-primary="1"]:hover{background:#ff9633}',
+      '.__rp_sdAct[data-quiet="1"]{border-color:transparent;color:var(--sd-dim)}',
+      '.__rp_sdAct[data-quiet="1"]:hover{color:#eef1f3;border-color:transparent;background:rgba(255,255,255,.06)}',
+      '.__rp_sdNote{margin-top:14px;padding:10px 12px;background:rgba(255,127,0,.09);border:1px solid rgba(255,127,0,.3);border-radius:2px;color:#ffd9b0;line-height:1.55}',
+      '.__rp_sdNote .__rp_sdActs{margin-top:10px}',
+      '.__rp_sdWinFoot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:9px 18px 11px;border-top:1px solid var(--sd-line);color:var(--sd-dim);font-size:11.5px}',
+      '.__rp_sdWinFoot kbd{font:10.5px ui-monospace,Consolas,monospace;padding:1px 5px;margin-right:5px;border:1px solid rgba(255,255,255,.2);border-radius:2px;color:#dfe3e6}',
+      '.__rp_sdWinFoot .__rp_sdTagLine{margin-left:auto;display:flex;align-items:center;gap:10px}',
+      '.__rp_sdEmptyWin{padding:28px 18px;color:var(--sd-dim);line-height:1.6}',
+      '@container (max-width:600px){.__rp_sdWinBody{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.__rp_sdLibs{max-height:42%;}.__rp_sdDetail{border-left:0;border-top:1px solid var(--sd-line)}.__rp_sdWinFoot .__rp_sdKeyHint{display:none}}',
+      '@keyframes __rp_sdWinIn{0%{opacity:0;clip-path:inset(0 100% 0 0);transform:perspective(1600px) rotateY(11deg) translateX(-14px);filter:blur(8px)}55%{opacity:1;filter:blur(0)}100%{opacity:1;clip-path:inset(0 0 0 0);transform:perspective(1600px) rotateY(3deg)}}',
+      '@keyframes __rp_sdWinOut{to{opacity:0;transform:perspective(1600px) rotateY(3deg) translateY(8px)}}',
+      '@keyframes __rp_sdTileIn{from{opacity:0;transform:translateY(8px)}}',
+      '@keyframes __rp_sdDetailIn{from{opacity:0;transform:translateX(10px)}}',
+      '.__rp_sdWin[data-calm="1"],.__rp_sdWin[data-calm="1"] .__rp_sdTile,.__rp_sdWin[data-calm="1"] .__rp_sdDetail{animation:none}',
+      '.__rp_sdWin[data-calm="1"]{transform:none}',
+      '@media (prefers-reduced-motion:reduce){.__rp_sdWin,.__rp_sdTile,.__rp_sdDetail{animation:none!important}.__rp_sdWin{transform:none}.__rp_sdTile::before,.__rp_sdStatBar i{transition:none}}',
+      'html[data-rp-scheme="light"] .__rp_sdWin{--rp-amber:#b35500;--sd-line:rgba(20,24,28,.10);--sd-dim:#5d666d;color:#1b1f24;background:linear-gradient(100deg,rgba(255,253,248,.88),rgba(255,253,248,.72) 60%,rgba(255,253,248,.6));box-shadow:0 24px 60px -18px rgba(40,30,10,.28)}',
+      'html[data-rp-scheme="light"] .__rp_sdWin :is(h2,h4,.__rp_sdTileGlyph,.__rp_sdStats dd,.__rp_sdMod,.__rp_sdAct,.__rp_sdWhyLine,.__rp_sdWinFoot kbd){color:#1b1f24}',
+      'html[data-rp-scheme="light"] .__rp_sdWin :is(.__rp_sdTile,.__rp_sdMod,.__rp_sdAct,.__rp_sdWinFoot kbd){border-color:rgba(20,24,28,.16)}',
+      'html[data-rp-scheme="light"] .__rp_sdTile{background:rgba(20,24,28,.04)}',
+      'html[data-rp-scheme="light"] .__rp_sdTile[data-sel="1"]{background:rgba(179,85,0,.12)}',
+      'html[data-rp-scheme="light"] .__rp_sdAct[data-primary="1"]{color:#fff}',
+    ].join('\n')
+
+    function sdIconRoute() {
+      return h(
+        'svg',
+        { width: 11, height: 11, viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        h('path', { d: 'M3 4h5l4 4-4 4H3M8 8h5', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinejoin: 'round' }),
+      )
+    }
+    function sdIconClose() {
+      return h(
+        'svg',
+        { width: 12, height: 12, viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        h('path', { d: 'M3.5 3.5l9 9M12.5 3.5l-9 9', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }),
+      )
+    }
+    function sdCalm() {
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true
+      } catch (error) {
+        /* 老环境 */
+      }
+      return MOTION === 'off' || prefs.mode === 'performance'
+    }
+
+    function SkillDockWindow(props) {
       var items = props.items
-      var compact = props.width < 168
-      var selPair = React.useState(null)
-      var sel = selPair[0]
+      var selPair = React.useState(items[0] ? items[0].name : null)
       var setSel = selPair[1]
-      var limit = props.limitTokens
+      var selected =
+        items.filter(function (item) {
+          return item.name === selPair[0]
+        })[0] || items[0] || null
+      var rootRef = React.useRef(null)
+      var calm = React.useMemo(sdCalm, [])
       React.useEffect(function () {
-        if (typeof document === 'undefined' || document.getElementById('__rp_sd_css2')) return
+        if (typeof document === 'undefined' || document.getElementById('__rp_sd_win_css')) return
         var style = document.createElement('style')
-        style.id = '__rp_sd_css2'
-        style.textContent = SD_PANEL_CSS
+        style.id = '__rp_sd_win_css'
+        style.textContent = SD_WIN_CSS
         document.head.appendChild(style)
       }, [])
-      var row = function (item) {
-        var selected = !compact && item.name === sel
-        var after = item.live ? props.liveTokens : props.liveTokens + (item.tokens || 0)
+      // 打开后把焦点放进窗口：方向键、Enter、Esc 都在这里处理，不会和输入框抢键。
+      React.useEffect(function () {
+        if (rootRef.current) rootRef.current.focus({ preventScroll: true })
+      }, [])
+      var libs = sdLibraryOrder(items).map(function (libId) {
+        var list = items.filter(function (item) {
+          return (item.lib || 'user') === libId
+        })
+        var lib = (props.libraries || []).filter(function (row) {
+          return row.id === libId
+        })[0]
+        var label = lib ? (sdS('sdLang') === 'en' ? lib.label.en : lib.label.zh) : libId
+        var parked = lib ? lib.parked.filter(function (skill) { return !(skill.inUse && skill.inUse.length) }) : []
+        var offer = parked.length >= 2 && parked.length <= SD_LIB_MAX && list.some(function (item) { return !item.live })
+        return { id: libId, list: list, lib: lib, label: label, parked: parked, offer: offer }
+      })
+      var flat = []
+      libs.forEach(function (group) {
+        flat = flat.concat(group.list)
+      })
+      var move = function (delta) {
+        if (!flat.length) return
+        var index = Math.max(0, flat.indexOf(selected))
+        var next = flat[(index + delta + flat.length) % flat.length]
+        setSel(next.name)
+        var node = rootRef.current && rootRef.current.querySelector('[data-tile="' + next.name.replace(/"/g, '') + '"]')
+        if (node) node.scrollIntoView({ block: 'nearest' })
+      }
+      var onKey = function (event) {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          props.onClose()
+          return
+        }
+        if (event.target instanceof Element && event.target.closest('button') && (event.key === 'Enter' || event.key === ' ')) return
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+          event.preventDefault()
+          move(1)
+        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          move(-1)
+        } else if (event.key === 'Enter' && selected) {
+          event.preventDefault()
+          props.onUse(selected)
+        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          // 想打字了：收起并把焦点还给输入框，这个字符会落进输入框。
+          props.onClose(true)
+        }
+      }
+      var limit = props.limitTokens
+      var tile = function (item, index) {
+        var isSel = selected && item.name === selected.name
         return h(
-          React.Fragment,
-          { key: item.name },
-          h(
-            'button',
-            {
-              type: 'button',
-              className: '__rp_sdRow',
-              'data-sel': selected ? '1' : undefined,
-              'data-off': item.live ? undefined : '1',
-              title: sdLabel(item) + ' · /' + item.name + ' · ' + sdReason((item.reasons || [])[0]) + (item.live ? '' : ' · ' + sdS('sdParked')) + ' · ' + sdS('sdHideHint'),
-              onClick: function () {
-                if (compact) props.onUse(item)
-                else setSel(selected ? null : item.name)
-              },
-              onDoubleClick: function () {
-                props.onUse(item)
-              },
-              onContextMenu: function (event) {
-                event.preventDefault()
-                props.onDismiss(item)
-              },
+          'button',
+          {
+            type: 'button',
+            key: item.name,
+            className: '__rp_sdTile',
+            'data-tile': item.name.replace(/"/g, ''),
+            'data-sel': isSel ? '1' : undefined,
+            'data-off': item.live ? undefined : '1',
+            'aria-pressed': isSel ? 'true' : 'false',
+            'aria-label': sdLabel(item) + (item.live ? '' : ' · ' + sdS('sdParked')),
+            title: sdLabel(item) + ' · /' + item.name,
+            style: { animationDelay: Math.min(260, index * 22) + 'ms' },
+            onPointerEnter: function () {
+              setSel(item.name)
             },
-            h('span', { className: '__rp_sdChip' }, item.live ? sdGlyph(item) : sdLock()),
-            h(
-              'span',
-              { className: '__rp_sdName' },
-              sdLabel(item),
-              item.router && item.via && item.via.length && !compact
-                ? h('small', { className: '__rp_sdVia' }, h('b', null, sdS('sdRouterBadge')), '→ ' + item.via.slice(0, 2).map(sdLabel).join(' · '))
-                : null,
-            ),
-            h('span', { className: '__rp_sdPct' }, Math.round(item.match * 100)),
+            onFocus: function () {
+              setSel(item.name)
+            },
+            onClick: function () {
+              setSel(item.name)
+            },
+            onDoubleClick: function () {
+              props.onUse(item)
+            },
+            onContextMenu: function (event) {
+              event.preventDefault()
+              props.onDismiss(item)
+            },
+          },
+          item.router ? h('span', { className: '__rp_sdTileMark', title: sdS('sdRouterBadge') }, sdIconRoute()) : !item.live ? h('span', { className: '__rp_sdTileMark' }, sdLock()) : null,
+          h('span', { className: '__rp_sdTileGlyph' }, sdGlyph(item)),
+          h('span', { className: '__rp_sdTileName' }, sdLabel(item)),
+          h('span', { className: '__rp_sdTileMatch', 'aria-hidden': 'true' }, h('i', { style: { width: Math.round((item.match || 0) * 100) + '%' } })),
+        )
+      }
+      var counter = 0
+      var detail = null
+      if (selected) {
+        var after = selected.live ? props.liveTokens : props.liveTokens + (selected.tokens || 0)
+        var over = Boolean(limit && after > limit)
+        var parkedSet = routerParked(selected)
+        var reasons = (selected.reasons || []).map(sdReason).filter(Boolean)
+        detail = h(
+          'div',
+          { className: '__rp_sdDetail', key: calm ? 'detail' : selected.name, 'aria-live': 'polite' },
+          h('h4', null, sdLabel(selected)),
+          h(
+            'div',
+            { className: '__rp_sdSub' },
+            h('code', null, '/' + selected.name),
+            selected.router ? h('b', null, sdS('sdRouterBadge')) : null,
+            h('span', null, selected.live ? (selected.loaded ? sdS('sdLoaded') : sdS('sdReady')) : sdS('sdParked')),
           ),
-          selected
+          reasons.length
             ? h(
-                'div',
-                { className: '__rp_sdOpen' },
-                (item.reasons || []).map(function (reason, index) {
-                  return h('span', { key: index, className: '__rp_sdWhy' }, sdReason(reason))
+                'p',
+                { className: '__rp_sdWhyLine' },
+                reasons.map(function (text, index) {
+                  return h('span', { key: index }, text)
                 }),
+              )
+            : null,
+          selected.description ? h('p', { className: '__rp_sdDesc' }, selected.descriptionZh || selected.description) : null,
+          selected.router && selected.via && selected.via.length
+            ? h(
+                React.Fragment,
+                null,
+                h('div', { className: '__rp_sdSec' }, sdS('sdRouterHands')),
                 h(
                   'div',
-                  null,
-                  sdTok(item.tokens) + ' tok · ' + sdS('sdUses', { n: item.uses || 0 }) + (item.loaded ? ' · ' + sdS('sdLoaded') : ''),
+                  { className: '__rp_sdMods' },
+                  selected.via.map(function (child) {
+                    return h('span', { key: child.name, className: '__rp_sdMod', 'data-off': child.live === false ? '1' : undefined, title: '/' + child.name }, child.live === false ? sdLock() : null, sdLabel(child))
+                  }),
                 ),
-                item.router && item.via && item.via.length
-                  ? h('div', null, sdS('sdRouterVia', { list: item.via.map(sdLabel).join(' · ') }))
+              )
+            : null,
+          h('div', { className: '__rp_sdSec' }, sdS('sdStats')),
+          h(
+            'dl',
+            { className: '__rp_sdStats' },
+            h('dt', null, sdS('sdStatMatch')),
+            h('span', { className: '__rp_sdStatBar' }, h('i', { style: { transform: 'scaleX(' + (selected.match || 0) + ')' } })),
+            h('dd', null, h(CountUp, { value: Math.round((selected.match || 0) * 100), format: formatPercent })),
+            h('dt', null, sdS('sdStatSize')),
+            h('span', null),
+            h('dd', null, sdTok(selected.tokens) + ' tok'),
+            h('dt', null, selected.live ? sdS('sdStatBudget') : sdS('sdStatBudgetAfter')),
+            h('span', { className: '__rp_sdStatBar' }, h('i', { 'data-warn': over ? '1' : undefined, style: { transform: 'scaleX(' + (limit ? Math.min(1, after / limit) : 0) + ')' } })),
+            h('dd', { 'data-warn': over ? '1' : undefined }, h(CountUp, { value: after, format: sdTok }), limit ? ' / ' + sdTok(limit) : ''),
+            h('dt', null, sdS('sdStatUses')),
+            h('span', null),
+            h('dd', null, String(selected.uses || 0)),
+          ),
+          props.notice
+            ? h(
+                'div',
+                { className: '__rp_sdNote', role: 'status' },
+                props.notice.text,
+                props.notice.actions && props.notice.actions.length
+                  ? h(
+                      'div',
+                      { className: '__rp_sdActs' },
+                      props.notice.actions.map(function (action, index) {
+                        return h('button', { type: 'button', key: index, className: '__rp_sdAct', 'data-primary': index === 0 ? '1' : undefined, onClick: action.run }, action.label)
+                      }),
+                    )
                   : null,
-                routerParked(item).length
-                  ? h('div', { style: { color: '#ffbf80' } }, sdS('sdRouterParked', { n: routerParked(item).filter(function (row) { return row.name !== item.name }).length || routerParked(item).length }))
-                  : null,
-                item.live
-                  ? null
-                  : h('div', { style: { color: limit && after > limit ? '#ff8a6a' : '#8b949a' } }, sdS('sdAfter', { after: sdTok(after) }) + (limit ? ' / ' + sdTok(limit) : '')),
-                routerParked(item).length
+              )
+            : h(
+                'div',
+                { className: '__rp_sdActs' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: '__rp_sdAct',
+                    'data-primary': '1',
+                    onClick: function () {
+                      props.onUse(selected)
+                    },
+                  },
+                  selected.live ? sdS('sdInsert') : sdS('sdEnableInsert'),
+                ),
+                parkedSet.length
                   ? h(
                       'button',
                       {
                         type: 'button',
-                        className: '__rp_sdBtn',
-                        title: sdS('sdLibEnableTip', { n: routerParked(item).length, tok: sdTok(sdSum(routerParked(item))) }),
+                        className: '__rp_sdAct',
+                        title: sdS('sdLibEnableTip', { n: parkedSet.length, tok: sdTok(sdSum(parkedSet)) }),
                         onClick: function () {
-                          props.onEnableLib({ id: 'router:' + item.name }, sdS('sdRouterSet', { x: sdLabel(item) }), routerParked(item))
+                          props.onEnableLib({ id: 'router:' + selected.name }, sdS('sdRouterSet', { x: sdLabel(selected) }), parkedSet)
                         },
                       },
-                      sdS('sdRouterEnable', { n: routerParked(item).length }),
+                      sdS('sdRouterEnable', { n: parkedSet.length }),
                     )
                   : null,
                 h(
                   'button',
                   {
                     type: 'button',
-                    className: '__rp_sdBtn',
-                    'data-primary': '1',
+                    className: '__rp_sdAct',
+                    'data-quiet': '1',
                     onClick: function () {
-                      props.onUse(item)
+                      props.onDismiss(selected)
                     },
                   },
-                  item.live ? sdS('sdInsert') : sdS('sdEnableInsert'),
+                  sdS('sdHide'),
                 ),
-              )
-            : null,
+              ),
         )
       }
       return h(
         'div',
         {
-          className: '__rp_sdPanel',
-          'data-closing': props.closing ? '1' : undefined,
-          'data-compact': compact ? '1' : undefined,
-          style: { left: props.left + 'px', bottom: props.bottom + 'px', width: props.width + 'px' },
+          ref: rootRef,
+          className: '__rp_sdWin',
           role: 'dialog',
           'aria-label': sdS('sdTitle'),
+          tabIndex: -1,
+          'data-closing': props.closing ? '1' : undefined,
+          'data-calm': calm ? '1' : undefined,
+          style: { left: props.left + 'px', bottom: props.bottom + 'px', width: props.width + 'px', height: props.height + 'px' },
+          onKeyDown: onKey,
         },
         h(
           'div',
-          { className: '__rp_sdHead' },
-          h('b', null, compact ? sdS('sdTitleShort') : sdS('sdTitle')),
-          h('button', { type: 'button', className: '__rp_sdX', title: sdS('sdCloseEsc'), 'aria-label': sdS('sdCollapse'), onClick: props.onClose }, '×'),
+          { className: '__rp_sdWinHead' },
+          h('h2', null, sdS('sdTitle')),
+          h('span', { className: '__rp_sdWinMeta' }, sdS('sdWinMeta', { n: items.length, live: sdTok(props.liveTokens), limit: limit ? sdTok(limit) : '—' })),
+          h('button', { type: 'button', className: '__rp_sdWinX', title: sdS('sdCloseEsc'), 'aria-label': sdS('sdCollapse'), onClick: function () { props.onClose() } }, sdIconClose()),
         ),
         items.length
-          ? sdLibraryOrder(items).map(function (libId) {
-              var list = items.filter(function (item) {
-                return (item.lib || 'user') === libId
-              })
-              var lib = (props.libraries || []).filter(function (row) {
-                return row.id === libId
-              })[0]
-              var label = lib ? (sdS('sdLang') === 'en' ? lib.label.en : lib.label.zh) : libId
-              var parked = lib ? lib.parked.filter(function (skill) { return !(skill.inUse && skill.inUse.length) }) : []
-              // 整库启用只对小库有意义：几十上百个技能一起开会把目录预算撑爆，那种情况请用装配窗口挑。
-              var offer = !compact && parked.length >= 2 && parked.length <= SD_LIB_MAX && list.some(function (item) { return !item.live })
-              return h(
-                React.Fragment,
-                { key: libId },
-                h(
-                  'div',
-                  { className: '__rp_sdGrp' },
-                  h('span', { className: '__rp_sdGrpName', title: lib ? sdS('sdLibCount', { n: lib.total }) : '' }, label),
-                  offer
-                    ? h(
-                        'button',
-                        {
-                          type: 'button',
-                          className: '__rp_sdLibBtn',
-                          title: sdS('sdLibEnableTip', { n: parked.length, tok: sdTok(sdSum(parked)) }),
-                          onClick: function () {
-                            props.onEnableLib(lib, label, parked)
-                          },
-                        },
-                        sdS('sdLibEnable', { n: parked.length }),
-                      )
-                    : null,
-                ),
-                list.map(row),
-              )
-            })
-          : h('div', { className: '__rp_sdEmpty', style: { padding: '4px' } }, props.failed ? sdS('sdFailed') : sdS('sdEmpty')),
-        props.notice
           ? h(
               'div',
-              { className: '__rp_sdMsg' },
-              props.notice.text,
-              props.notice.actions && props.notice.actions.length
-                ? h(
-                    'div',
-                    { className: '__rp_sdBtns' },
-                    props.notice.actions.map(function (action, index) {
-                      return h('button', { type: 'button', key: index, className: '__rp_sdBtn', 'data-primary': index === 0 ? '1' : undefined, onClick: action.run }, action.label)
-                    }),
+              { className: '__rp_sdWinBody' },
+              h(
+                'div',
+                { className: '__rp_sdLibs' },
+                libs.map(function (group) {
+                  return h(
+                    'section',
+                    { key: group.id, className: '__rp_sdLib' },
+                    h(
+                      'h3',
+                      null,
+                      h('span', { title: group.lib ? sdS('sdLibCount', { n: group.lib.total }) : '' }, group.label),
+                      group.offer
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: '__rp_sdLibAll',
+                              title: sdS('sdLibEnableTip', { n: group.parked.length, tok: sdTok(sdSum(group.parked)) }),
+                              onClick: function () {
+                                props.onEnableLib(group.lib, group.label, group.parked)
+                              },
+                            },
+                            sdS('sdLibEnable', { n: group.parked.length }),
+                          )
+                        : null,
+                    ),
+                    h(
+                      'div',
+                      { className: '__rp_sdTiles' },
+                      group.list.map(function (item) {
+                        counter += 1
+                        return tile(item, counter - 1)
+                      }),
+                    ),
                   )
-                : null,
+                }),
+              ),
+              detail,
             )
-          : null,
-        !compact ? h(TagStatus, { tagging: props.tagging, onRun: props.onRunTags }) : null,
-        h('div', { className: '__rp_sdFoot' }, sdS('sdFoot')),
+          : h('div', { className: '__rp_sdEmptyWin' }, props.failed ? sdS('sdFailed') : sdS('sdEmpty')),
+        h(
+          'div',
+          { className: '__rp_sdWinFoot' },
+          h('span', { className: '__rp_sdKeyHint' }, h('kbd', null, 'Enter'), sdS('sdKeyUse')),
+          h('span', { className: '__rp_sdKeyHint' }, h('kbd', null, '← →'), sdS('sdKeyMove')),
+          h('span', null, h('kbd', null, 'Esc'), sdS('sdKeyClose')),
+          h('span', { className: '__rp_sdKeyHint' }, sdS('sdKeyType')),
+          h(TagLine, { tagging: props.tagging, onRun: props.onRunTags }),
+        ),
+      )
+    }
+
+    /** 底栏右侧的标签状态：没打完给按钮，正在打显示进度，失败可重试。 */
+    function TagLine(props) {
+      var tagging = props.tagging
+      if (!tagging || !tagging.total) return null
+      if (tagging.running) return h('span', { className: '__rp_sdTagLine', role: 'status' }, sdS('sdTagRunning', { done: tagging.tagged || 0, total: tagging.total }))
+      if (!tagging.pending) return null
+      return h(
+        'span',
+        { className: '__rp_sdTagLine' },
+        tagging.lastError ? sdS('sdTagError', { code: tagging.lastError }) : sdS('sdTagPending', { n: tagging.pending }),
+        h('button', { type: 'button', className: '__rp_sdAct', title: sdS('sdTagRunTip', { calls: Math.ceil(tagging.pending / 6) }), onClick: props.onRun }, sdS('sdTagRun')),
       )
     }
 
@@ -13950,24 +14245,6 @@ window.__ModuleLoader__.load({
       return list.map(function (child) {
         return { name: child.name, directoryName: child.directoryName || child.name, tokens: child.tokens || 0, inUse: child.inUse || [] }
       })
-    }
-
-    /** 标签状态：没打完时说明推荐只能按字面匹配，给一个手动生成的按钮；正在打显示进度；失败可重试。 */
-    function TagStatus(props) {
-      var tagging = props.tagging
-      if (!tagging || !tagging.total) return null
-      if (tagging.running) return h('div', { className: '__rp_sdTag', role: 'status' }, sdS('sdTagRunning', { done: tagging.tagged || 0, total: tagging.total }))
-      if (!tagging.pending) return null
-      return h(
-        'div',
-        { className: '__rp_sdTag' },
-        h('span', null, tagging.lastError ? sdS('sdTagError', { code: tagging.lastError }) : sdS('sdTagPending', { n: tagging.pending })),
-        h(
-          'button',
-          { type: 'button', className: '__rp_sdBtn', title: sdS('sdTagRunTip', { calls: Math.ceil(tagging.pending / 6) }), onClick: props.onRun },
-          sdS('sdTagRun'),
-        ),
-      )
     }
 
     /** 请 Host 开始打标签（它在后台跑，进度随推荐数据回来）。 */
@@ -14027,14 +14304,18 @@ window.__ModuleLoader__.load({
         },
         [data.tagging],
       )
-      var close = React.useCallback(function () {
+      var close = React.useCallback(function (refocus) {
+        if (refocus === true && props.card) {
+          var input = props.card.querySelector('[data-composer-input]')
+          if (input && typeof input.focus === 'function') input.focus()
+        }
         setClosing(true)
         window.setTimeout(function () {
           setOpen(false)
           setClosing(false)
           setNotice(null)
         }, 140)
-      }, [])
+      }, [props.card])
       React.useEffect(ensureSkillDockCss, [])
       React.useEffect(
         function () {
@@ -14283,13 +14564,30 @@ window.__ModuleLoader__.load({
         })
         refresh()
       }
+      // 在输入框里开始打字（含输入法开始组字）就收起：窗口不挡人输入。
+      React.useEffect(
+        function () {
+          if (!open || !props.card) return undefined
+          var card = props.card
+          var onType = function (event) {
+            if (event.type === 'compositionstart' || event.key === 'Backspace' || event.key === 'Enter' || (event.key && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)) close()
+          }
+          card.addEventListener('keydown', onType, true)
+          card.addEventListener('compositionstart', onType, true)
+          return function () {
+            card.removeEventListener('keydown', onType, true)
+            card.removeEventListener('compositionstart', onType, true)
+          }
+        },
+        [open, close, props.card],
+      )
       // 点面板和推荐栏以外的任何地方（包括输入框）就收起。
       React.useEffect(
         function () {
           if (!open) return undefined
           var onDown = function (event) {
             var target = event.target
-            if (target instanceof Element && target.closest('.__rp_sd,.__rp_sdPanel,.__rp_sdToast')) return
+            if (target instanceof Element && target.closest('.__rp_sd,.__rp_sdWin,.__rp_sdToast')) return
             close()
           }
           document.addEventListener('pointerdown', onDown, true)
@@ -14331,9 +14629,11 @@ window.__ModuleLoader__.load({
       var slotCount = full ? Math.max(1, top.length) : 0
       var dockWidth = full ? (slotCount + 1) * 36 + slotCount * 6 + 14 : 36 + 14
       var dockLeft = geo.left - 12 - dockWidth
-      // 面板只占输入框左边这一列：左边贴对话列，右边留 12px 不碰输入框。
-      var panelLeft = geo.floor + 10
-      var panelWidth = Math.max(56, Math.min(300, geo.left - 12 - panelLeft))
+      // 大窗口：盖在对话区下半部、输入框正上方；左边贴对话列，右边对齐输入框右沿。
+      var panelLeft = geo.floor + 16
+      var panelWidth = Math.max(320, Math.min(900, (geo.right || geo.left + 600) - panelLeft))
+      var panelBottom = window.innerHeight - geo.top + 10
+      var panelHeight = Math.max(260, Math.min(560, geo.top - 84))
       var toggle = function () {
         if (open) close()
         else setOpen(true)
@@ -14386,13 +14686,14 @@ window.__ModuleLoader__.load({
           null,
           h('div', { className: '__rp_sd', 'data-scan': scan ? '1' : undefined, style: { left: dockLeft + 'px', bottom: geo.bottom + 'px' } }, slots, more),
           open
-            ? h(SkillDockPanel, {
+            ? h(SkillDockWindow, {
                 items: items,
                 failed: data.failed,
                 closing: closing,
                 left: panelLeft,
                 width: panelWidth,
-                bottom: geo.bottom + 74,
+                bottom: panelBottom,
+                height: panelHeight,
                 onClose: close,
                 liveTokens: data.liveTokens,
                 limitTokens: limitTokens,
@@ -14410,7 +14711,7 @@ window.__ModuleLoader__.load({
           toast
             ? h(
                 'div',
-                { className: '__rp_sdToast', role: 'status', style: { left: panelLeft + 'px', maxWidth: panelWidth + 'px', bottom: geo.bottom + 78 + 'px' } },
+                { className: '__rp_sdToast', role: 'status', style: { left: panelLeft + 'px', maxWidth: panelWidth + 'px', bottom: panelBottom + 'px' } },
                 toast.text,
                 toast.undo ? h('button', { type: 'button', className: '__rp_sdBtn', onClick: toast.undo }, sdS('sdUndo')) : null,
               )

@@ -1468,6 +1468,8 @@ export function apply(ctx) {
       source: costSources.size ? Array.from(costSources).join(' + ') : 'no estimable input',
       scope: modelSkills ? 'model-catalog' : 'session-catalog fallback',
       totalTokens: costItems.reduce((sum, item) => sum + item.tokens, 0),
+      skillTokens: costItems.filter((item) => item.kind === 'skill').reduce((sum, item) => sum + item.tokens, 0),
+      toolTokens: costItems.filter((item) => item.kind === 'tool').reduce((sum, item) => sum + item.tokens, 0),
       top: costItems.slice().sort((a, b) => b.tokens - a.tokens).slice(0, 5),
     }
     const persona = await personaFor(sessionId, session)
@@ -4323,7 +4325,8 @@ export function apply(ctx) {
           const found = skills.find((item) => item.name === child.name)
           return { ...child, directoryName: found ? found.directoryName : child.name, tokens: found ? found.tokens : 0, movable: found ? found.movable : false, inUse: found ? found.inUse || [] : [] }
         }) : undefined
-        return { ...row, via, lib: skill ? skill.lib : 'user', directoryName: skill ? skill.directoryName : row.name, uses: skill ? skill.uses : 0, inUse: skill ? skill.inUse : [] }
+        const desc = catalog.descs['skill:' + row.name]
+        return { ...row, via, description: skill ? String(skill.description || '').slice(0, 300) : '', descriptionZh: desc && desc.zh ? String(desc.zh).slice(0, 300) : '', lib: skill ? skill.lib : 'user', directoryName: skill ? skill.directoryName : row.name, uses: skill ? skill.uses : 0, inUse: skill ? skill.inUse : [] }
       })
       const liveTokens = skills.filter((skill) => skill.live).reduce((sum, skill) => sum + skill.tokens, 0)
       // 推荐涉及到的库：名字（中英）和库里还停着的技能，面板据此分组，并提供「整库启用」。

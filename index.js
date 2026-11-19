@@ -3475,7 +3475,8 @@ export function apply(ctx) {
       const scan = await scanSkillTexts()
       return scan.rows.filter((row) => {
         const saved = tagStore.tags[row.name]
-        return !saved || saved.hash !== textHash(row.description)
+        // 1.2.1 起标签带 anchors（专用对象）；旧标签缺这个字段的也要重打一次。
+        return !saved || saved.hash !== textHash(row.description) || !Array.isArray(saved.anchors)
       })
     }
 

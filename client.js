@@ -684,6 +684,7 @@ window.__ModuleLoader__.load({
       sdWhyDraft: "提到「{x}」",
       sdWhyTag: "对上「{x}」",
       sdWhyPhrase: "像在说「{x}」",
+      sdWhyAnchor: "提到了「{x}」",
       sdWhyRouter: "交给它挑，多半会用「{x}」",
       sdRouterBadge: "总控",
       sdRouterVia: "会交给：{list}",
@@ -1377,6 +1378,7 @@ window.__ModuleLoader__.load({
       sdWhyDraft: "mentions \"{x}\"",
       sdWhyTag: "matches \"{x}\"",
       sdWhyPhrase: "sounds like \"{x}\"",
+      sdWhyAnchor: "mentions \"{x}\"",
       sdWhyRouter: "picks for you, likely \"{x}\"",
       sdRouterBadge: "router",
       sdRouterVia: "Hands off to: {list}",
@@ -13527,6 +13529,7 @@ window.__ModuleLoader__.load({
       if (reason.kind === 'picked') return sdS('sdWhyPicked')
       if (reason.kind === 'tag') return sdS('sdWhyTag', { x: reason.text })
       if (reason.kind === 'phrase') return sdS('sdWhyPhrase', { x: reason.text })
+      if (reason.kind === 'anchor') return sdS('sdWhyAnchor', { x: reason.text })
       if (reason.kind === 'router') return sdS('sdWhyRouter', { x: reason.text })
       return ''
     }

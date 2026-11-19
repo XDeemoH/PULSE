@@ -93,3 +93,21 @@ test('parseTagReply: recovers complete objects from a code-fenced, truncated rep
   const out = parseTagReply(reply, batch)
   assert.deepEqual(out.map((row) => row.name), ['a'])
 })
+
+test('anchors: a product-specific skill needs its object mentioned; generic skills are unaffected', async () => {
+  const { anchorHit } = await import('../skill-suggest-core.js')
+  assert.equal(anchorHit('进上古卷轴就闪退', ['上古卷轴', 'Skyrim']), '上古卷轴')
+  assert.equal(anchorHit('model 报错', ['mod']), '')
+  assert.equal(anchorHit('Mod Organizer 2 报错', ['modorganizer']), 'modorganizer')
+  assert.equal(anchorHit('用 C# 写', ['c#']), 'c#')
+  const skills = [
+    base('skyrim-mod-debug', { zh: '上古卷轴 Mod 排错', description: 'Debug Skyrim mod conflicts and crashes', tags: { action: ['排错'], major: ['游戏模组'], minor: ['冲突排查', '闪退日志'], phrases: ['进游戏就闪退怎么办'], anchors: ['上古卷轴', 'Skyrim', 'SKSE'] } }),
+    base('debugging', { description: 'Systematic debugging of errors', tags: { action: ['排错'], major: ['程序调试'], minor: ['报错定位'], phrases: ['帮我找报错根源'], anchors: [] } }),
+  ]
+  assert.equal(suggestSkills(skills, { draft: '页面报错了，帮我排查一下' })[0].name, 'debugging')
+  const skyrim = suggestSkills(skills, { draft: '上古卷轴进游戏就闪退，帮我排查' })
+  assert.equal(skyrim[0].name, 'skyrim-mod-debug')
+  assert.ok(skyrim[0].reasons.some((reason) => reason.kind === 'anchor'))
+  // 最近的消息提到过也算
+  assert.equal(suggestSkills(skills, { draft: '又闪退了，帮我排查', recent: ['我在玩上古卷轴'] })[0].name, 'skyrim-mod-debug')
+})

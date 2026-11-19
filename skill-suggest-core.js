@@ -196,7 +196,8 @@ export function tagPrompt(batch) {
     '- major：1 个中文大类领域（2–4 字，如 编剧、前端、视频剪辑、游戏设计）',
     '- minor：2–4 个中文小类（2–6 字，具体对象或环节，如 时间线、分镜、配色、接口）',
     '- phrases：4 句中国用户想用这个技能时会怎么说（口语，每句不超过 15 个字，不要出现技能名），再加 1 句英文',
-    '只输出 JSON 数组，不要解释：[{"name":"…","action":["…"],"major":"…","minor":["…"],"phrases":["…"]}]',
+    '- anchors：这个技能如果只适用于某个具体的产品、游戏、引擎、平台或软件（如 上古卷轴、Roblox、Godot、Blender、Unity），列出用户提到它时会用的词（中英文名、简称、常见叫法，2–6 个）；通用技能（不挑对象的写作、调试、设计、规划等）写 []',
+    '只输出 JSON 数组，不要解释：[{"name":"…","action":["…"],"major":"…","minor":["…"],"phrases":["…"],"anchors":["…"]}]',
     '',
     JSON.stringify(items),
   ].join('\n')
@@ -236,8 +237,9 @@ export function parseTagReply(text, batch) {
     const major = clean([row.major], 1, 8)
     const minor = clean(row.minor, 5, 12)
     const phrases = clean(row.phrases, 8, 40)
+    const anchors = clean(row.anchors, 8, 24)
     if (!major.length && !minor.length && !phrases.length) continue
-    out.push({ name: row.name, tags: { action, major, minor, phrases } })
+    out.push({ name: row.name, tags: { action, major, minor, phrases, anchors } })
   }
   return out
 }
@@ -337,6 +339,7 @@ export function suggestSkills(skills, context = {}) {
   const idf = inverseFrequency(termSets)
   const draftTerms = queryTerms(refs.text)
   const draftActions = detectActions(refs.text)
+  const anchorText = [refs.text].concat((Array.isArray(context.recent) ? context.recent : []).slice(0, 3)).join(' ')
   const recent = (Array.isArray(context.recent) ? context.recent : []).slice(0, 3).map(queryTerms)
   // 搭档关系双向算：已用技能把它列为常用搭档，或它把某个已用技能列为常用搭档，都算一次。
   const togetherOf = (skill) => (Array.isArray(skill.together) ? skill.together : [])
@@ -362,6 +365,17 @@ export function suggestSkills(skills, context = {}) {
     if (phrase) {
       raw += phrase.value
       reasons.push({ kind: 'phrase', text: phrase.text, weight: phrase.value })
+    }
+    // 专用技能（上古卷轴、Roblox、Godot……）：草稿和最近的消息都没提到它的对象，多半是撞上了通用词（排查、报错），大幅降分；
+    // 提到了就小幅加分。通用技能 anchors 为空，不受影响。
+    if (tags && raw > 0 && Array.isArray(tags.anchors) && tags.anchors.length) {
+      const anchor = anchorHit(anchorText, tags.anchors)
+      if (anchor) {
+        raw *= 1.15
+        reasons.push({ kind: 'anchor', text: anchor, weight: raw })
+      } else {
+        raw *= 0.45
+      }
     }
     if (tags && raw > 0 && draftActions.size) {
       const actionHit = (tags.action || []).find((id) => draftActions.has(id))
@@ -490,4 +504,26 @@ export function phraseHit(draft, phrases) {
   // 两个字的片段已经按词匹配过了，再算一遍只是噪音（「时间」「视频」）；三个字起才算说法对上。
   if (Array.from(best).length < 3) return null
   return { text: best, value: Math.min(6, (Array.from(best).length - 2) * 1.5) }
+}
+
+/**
+ * 专用对象有没有被提到：中文按子串，英文按整词（不区分大小写），去掉空格后比较，「Mod Organizer」也认「modorganizer」。
+ * 返回命中的那个词，没有就返回空串。
+ */
+export function anchorHit(text, anchors) {
+  const value = String(text || '').toLowerCase()
+  const squeezed = value.replace(/\s+/g, '')
+  for (const raw of Array.isArray(anchors) ? anchors : []) {
+    const anchor = String(raw || '').trim().toLowerCase()
+    if (!anchor) continue
+    if (/^[a-z0-9 .+#-]+$/.test(anchor)) {
+      const key = anchor.replace(/[.+#-]/g, (ch) => '\\' + ch)
+      if (new RegExp('(^|[^a-z0-9])' + key.replace(/ +/g, '\\s*') + '($|[^a-z0-9])').test(value)) return raw
+      // 长一点的英文名（≥5 个字母）也认去掉空格后的写法：「Mod Organizer」↔「modorganizer」；短词（mod）不这样做，免得撞上 model。
+      if (anchor.replace(/ +/g, '').length >= 5 && squeezed.includes(anchor.replace(/ +/g, ''))) return raw
+    } else if (squeezed.includes(anchor.replace(/\s+/g, ''))) {
+      return raw
+    }
+  }
+  return ''
 }

@@ -3377,7 +3377,7 @@ export function apply(ctx) {
      */
     const TAGS_FILE = join(STORE_DIR, 'skill-tags.json')
     const TAG_BATCH = 6
-    const TAG_ROUNDS = 40
+    const TAG_ROUNDS = 80
     const TAG_TIMEOUT = 120_000
     const TEXT_SCAN_TTL = 60_000
     const tagStore = { version: 1, tags: {} }
@@ -3494,6 +3494,7 @@ export function apply(ctx) {
       try {
         const target = translateTarget()
         tagState.model = target.provider + '/' + target.model
+        let stalled = 0
         for (let round = 0; round < TAG_ROUNDS; round += 1) {
           const queue = await tagQueue()
           if (!queue.length) break
@@ -3511,8 +3512,9 @@ export function apply(ctx) {
           await saveTags()
           written += results.length
           markDirty()
-          // 模型漏了几个就先停：下一轮还会选到同样的条目，不在这里反复花钱。
-          if (results.length < batch.length) break
+          // 漏掉的几个下一轮会排在最前面重试；连续两轮都没进展才停，免得反复为同一批花钱。
+          stalled = results.length < batch.length && stalled + 1 >= 2 ? stalled + 1 : results.length < batch.length ? stalled + 1 : 0
+          if (stalled >= 2) break
         }
       } catch (error) {
         tagState.lastError = String((error && (error.code || error.message)) || error)

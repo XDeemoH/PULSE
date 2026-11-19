@@ -514,16 +514,34 @@ export function anchorHit(text, anchors) {
   const value = String(text || '').toLowerCase()
   const squeezed = value.replace(/\s+/g, '')
   for (const raw of Array.isArray(anchors) ? anchors : []) {
-    const anchor = String(raw || '').trim().toLowerCase()
-    if (!anchor) continue
-    if (/^[a-z0-9 .+#-]+$/.test(anchor)) {
-      const key = anchor.replace(/[.+#-]/g, (ch) => '\\' + ch)
-      if (new RegExp('(^|[^a-z0-9])' + key.replace(/ +/g, '\\s*') + '($|[^a-z0-9])').test(value)) return raw
-      // 长一点的英文名（≥5 个字母）也认去掉空格后的写法：「Mod Organizer」↔「modorganizer」；短词（mod）不这样做，免得撞上 model。
-      if (anchor.replace(/ +/g, '').length >= 5 && squeezed.includes(anchor.replace(/ +/g, ''))) return raw
-    } else if (squeezed.includes(anchor.replace(/\s+/g, ''))) {
-      return raw
+    for (const anchor of anchorVariants(raw)) {
+      if (matchAnchor(value, squeezed, anchor)) return String(raw)
     }
   }
   return ''
+}
+
+/**
+ * 一个专用对象词的几种说法：原样；去掉末尾版本号（「上古卷轴5」→「上古卷轴」、「Godot 4.7」→「godot」）；
+ * 多词英文名的第一个词（「Skyrim SE」→「skyrim」，只取 ≥4 个字母的，免得「Mod Organizer」退化成「mod」）。
+ */
+function anchorVariants(raw) {
+  const anchor = String(raw || '').trim().toLowerCase()
+  if (!anchor) return []
+  const out = new Set([anchor])
+  const unversioned = anchor.replace(/[\s.]*v?\d+(\.\d+)*$/, '').trim()
+  if (unversioned.length >= 2) out.add(unversioned)
+  const first = anchor.split(/\s+/)[0]
+  if (/^[a-z]{4,}$/.test(first) && first !== anchor) out.add(first)
+  return [...out]
+}
+
+function matchAnchor(value, squeezed, anchor) {
+  if (/^[a-z0-9 .+#-]+$/.test(anchor)) {
+    const key = anchor.replace(/[.+#-]/g, (ch) => '\\' + ch)
+    if (new RegExp('(^|[^a-z0-9])' + key.replace(/ +/g, '\\s*') + '($|[^a-z0-9])').test(value)) return true
+    // 长一点的英文名（≥5 个字母）也认去掉空格后的写法：「Mod Organizer」↔「modorganizer」；短词（mod）不这样做，免得撞上 model。
+    return anchor.replace(/ +/g, '').length >= 5 && squeezed.includes(anchor.replace(/ +/g, ''))
+  }
+  return squeezed.includes(anchor.replace(/\s+/g, ''))
 }

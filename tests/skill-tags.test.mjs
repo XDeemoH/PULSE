@@ -111,3 +111,12 @@ test('anchors: a product-specific skill needs its object mentioned; generic skil
   // 最近的消息提到过也算
   assert.equal(suggestSkills(skills, { draft: '又闪退了，帮我排查', recent: ['我在玩上古卷轴'] })[0].name, 'skyrim-mod-debug')
 })
+
+test('anchorHit: tolerates version suffixes and accepts the first word of multi-word English names', async () => {
+  const { anchorHit } = await import('../skill-suggest-core.js')
+  const anchors = ['上古卷轴5', 'Skyrim SE', 'Mod Organizer 2']
+  assert.equal(anchorHit('上古卷轴进游戏就闪退', anchors), '上古卷轴5')
+  assert.equal(anchorHit('my skyrim crashes', anchors), 'Skyrim SE')
+  assert.equal(anchorHit('mod 冲突', anchors), '')
+  assert.equal(anchorHit('用 godot 做', ['Godot 4.7']), 'Godot 4.7')
+})

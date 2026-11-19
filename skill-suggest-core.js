@@ -204,15 +204,28 @@ export function tagPrompt(batch) {
 
 /** 解析模型回复；只保留这批里有的技能、动作表里有的动作，字段做长度限制。 */
 export function parseTagReply(text, batch) {
-  const raw = String(text || '')
+  // 模型可能包代码块、前后带说明，或者回复被截断：从第一个 [ 起，依次试到每个 ] 为止；都不行就逐个对象捞。
+  const raw = String(text || '').replace(/```(?:json)?/gi, '')
   const start = raw.indexOf('[')
-  const end = raw.lastIndexOf(']')
-  if (start < 0 || end <= start) return []
-  let data
-  try {
-    data = JSON.parse(raw.slice(start, end + 1))
-  } catch {
-    return []
+  let data = null
+  if (start >= 0) {
+    for (let end = raw.lastIndexOf(']'); end > start && data === null; end = raw.lastIndexOf(']', end - 1)) {
+      try {
+        data = JSON.parse(raw.slice(start, end + 1))
+      } catch {
+        data = null
+      }
+    }
+  }
+  if (!Array.isArray(data)) {
+    data = []
+    for (const piece of raw.match(/{[^{}]*}/g) || []) {
+      try {
+        data.push(JSON.parse(piece))
+      } catch {
+        /* 半截对象跳过 */
+      }
+    }
   }
   const wanted = new Set(batch.map((row) => row.name))
   const clean = (list, max, len) => (Array.isArray(list) ? list : []).map((item) => String(item || '').trim()).filter((item) => item && item.length <= len).slice(0, max)

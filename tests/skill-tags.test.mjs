@@ -85,3 +85,10 @@ test('routers: with tags on both sides, a child from an unrelated field is not a
   assert.equal(suggestSkills(skills, { draft: '设计一个平台跳跃关卡' })[0].name, 'level-platformer')
   assert.equal(suggestSkills(skills, { draft: '做一个金属 metal 材质 shader' })[0].name, 'asset-director')
 })
+
+test('parseTagReply: recovers complete objects from a code-fenced, truncated reply', () => {
+  const batch = [{ name: 'a' }, { name: 'b' }]
+  const reply = '```json\n[{"name":"a","action":["创作"],"major":"编剧","minor":["剧本"],"phrases":[]},{"name":"b","major":"x","phr'
+  const out = parseTagReply(reply, batch)
+  assert.deepEqual(out.map((row) => row.name), ['a'])
+})

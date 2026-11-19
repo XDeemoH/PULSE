@@ -3381,7 +3381,7 @@ export function apply(ctx) {
     const TAG_TIMEOUT = 120_000
     const TEXT_SCAN_TTL = 60_000
     const tagStore = { version: 1, tags: {} }
-    const tagState = { running: false, lastAt: 0, lastCount: 0, lastError: '', model: '' }
+    const tagState = { running: false, lastAt: 0, lastCount: 0, lastError: '', model: '', sample: '' }
     let tagLoad = null
     let textScan = null
 
@@ -3500,6 +3500,8 @@ export function apply(ctx) {
           const batch = queue.slice(0, TAG_BATCH)
           const reply = await callModel(target, tagPrompt(batch), { purpose: 'pulse-tags', maxTokens: 4096, timeoutMs: TAG_TIMEOUT, timeoutCode: 'tag_timeout' })
           const results = parseTagReply(reply, batch)
+          // 诊断：留一小段模型原话（开头 + 结尾），解析失败时能看出是格式问题还是被截断。
+          tagState.sample = reply.length > 400 ? reply.slice(0, 200) + ' … ' + reply.slice(-200) : reply
           if (!results.length) throw coded('tag_unparseable')
           const at = Date.now()
           for (const result of results) {

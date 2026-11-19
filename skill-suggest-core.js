@@ -361,7 +361,8 @@ export function suggestSkills(skills, context = {}) {
     // 双向标签：动作 × 领域。两边都对上最可信；草稿说了动作但技能不做这个动作，打折。
     const tags = skill.tags && typeof skill.tags === 'object' ? skill.tags : null
     // 常见说法整段比对：中文单字（「AI 味」的「味」）切不出词，按连续相同的片段补一刀。
-    const phrase = tags ? phraseHit(refs.text, tags.phrases) : null
+    // 也比技能自己的中文名和说明：模型每次写的说法会变，说明是稳定的（「三层去 AI 味」）。
+    const phrase = phraseHit(refs.text, [].concat(tags ? tags.phrases || [] : [], skill.zh || [], skill.descriptionZh || [], skill.description || []))
     if (phrase) {
       raw += phrase.value
       reasons.push({ kind: 'phrase', text: phrase.text, weight: phrase.value })

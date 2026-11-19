@@ -140,6 +140,7 @@
       focusMode: false,
       /** 新技能自动翻译：后台用 DSH 默认模型补中文名和说明。默认开。 */
       autoTranslate: true,
+      autoTag: true,
       /** 没有目标时用模型推断一个目标提议（点了才算数）。默认开。 */
       inferGoal: true,
       /**
@@ -204,6 +205,7 @@
             if (parsed.corner != null) prefs.corner = parsed.corner !== false
             prefs.focusMode = parsed.focusMode === true
             prefs.autoTranslate = parsed.autoTranslate !== false
+            prefs.autoTag = parsed.autoTag !== false
             prefs.inferGoal = parsed.inferGoal !== false
             prefs.collectIdeas = parsed.collectIdeas !== false
             if (parsed.modelConsent === 'granted' || parsed.modelConsent === 'declined') prefs.modelConsent = parsed.modelConsent

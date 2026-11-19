@@ -561,6 +561,7 @@ window.__ModuleLoader__.load({
       consentTranslate: '自动翻译：新技能 / 工具的名字和说明',
       consentGoal: '推断目标：当前会话最近几轮对话（约 3000 字以内），只在没有目标时',
       consentIdeas: '灵感收集：出现「下一步 / 以后再做」的回合',
+      consentTags: '技能标签：每个技能打一次检索标签（动作、领域、常见说法），推荐栏用它理解你在写什么',
       consentCost: '每次是一次短请求，会消耗你账户的 token。随时可以在设置里关掉；你自己点的按钮（现在翻译、检查完成情况、从历史会话整理）不受这里限制。',
       consentAllow: '开启',
       consentDecline: '不用',
@@ -681,6 +682,18 @@ window.__ModuleLoader__.load({
       sdInsert: "插入",
       sdEnableInsert: "启用并插入",
       sdWhyDraft: "提到「{x}」",
+      sdWhyTag: "对上「{x}」",
+      sdWhyRouter: "交给它挑，多半会用「{x}」",
+      sdRouterBadge: "总控",
+      sdRouterVia: "会交给：{list}",
+      sdRouterParked: "其中 {n} 个还停着，总控调不到它们",
+      sdRouterEnable: "连同子技能启用 +{n}",
+      sdRouterSet: "{x} 及子技能",
+      sdTagPending: "{n} 个技能还没有标签，推荐只能按字面匹配",
+      sdTagRun: "生成标签",
+      sdTagRunTip: "用 DSH 的默认模型给这些技能各打一次标签，约 {calls} 次调用；结果存在本机，之后不再重复",
+      sdTagRunning: "正在打标签 {done}/{total}……",
+      sdTagError: "打标签失败（{code}），可以再试一次",
       sdWhyRecent: "最近说过「{x}」",
       sdWhyPair: "常和「{x}」一起用",
       sdWhyPairAny: "常和本会话的技能一起用",
@@ -1240,6 +1253,7 @@ window.__ModuleLoader__.load({
       consentTranslate: 'Auto-translate: names and descriptions of new skills / tools',
       consentGoal: 'Goal suggestion: the last few turns of the session (up to ~3000 characters), only when there is no goal',
       consentIdeas: 'Idea collection: turns that list next steps or say “later”',
+      consentTags: 'Skill tags: tag each skill once (action, domain, common phrasings) so the dock understands what you are writing',
       consentCost: 'Each is one short request and uses your account’s tokens. You can turn it off in settings at any time; buttons you press yourself (translate now, check what got done, collect from past sessions) are not affected.',
       consentAllow: 'Enable',
       consentDecline: 'No thanks',
@@ -1360,6 +1374,18 @@ window.__ModuleLoader__.load({
       sdInsert: "Insert",
       sdEnableInsert: "Enable and insert",
       sdWhyDraft: "mentions \"{x}\"",
+      sdWhyTag: "matches \"{x}\"",
+      sdWhyRouter: "picks for you, likely \"{x}\"",
+      sdRouterBadge: "router",
+      sdRouterVia: "Hands off to: {list}",
+      sdRouterParked: "{n} of them are parked, so the router cannot use them",
+      sdRouterEnable: "Enable with sub-skills +{n}",
+      sdRouterSet: "{x} and sub-skills",
+      sdTagPending: "{n} skills have no tags yet; matching is word-for-word",
+      sdTagRun: "Tag skills",
+      sdTagRunTip: "Uses your DSH default model to tag each skill once, about {calls} calls; saved locally and never repeated",
+      sdTagRunning: "Tagging {done}/{total}…",
+      sdTagError: "Tagging failed ({code}); try again",
       sdWhyRecent: "you said \"{x}\" recently",
       sdWhyPair: "often used with {x}",
       sdWhyPairAny: "often used with skills in this conversation",
@@ -3183,6 +3209,7 @@ window.__ModuleLoader__.load({
       focusMode: false,
       /** 新技能自动翻译：后台用 DSH 默认模型补中文名和说明。默认开。 */
       autoTranslate: true,
+      autoTag: true,
       /** 没有目标时用模型推断一个目标提议（点了才算数）。默认开。 */
       inferGoal: true,
       /**
@@ -3247,6 +3274,7 @@ window.__ModuleLoader__.load({
             if (parsed.corner != null) prefs.corner = parsed.corner !== false
             prefs.focusMode = parsed.focusMode === true
             prefs.autoTranslate = parsed.autoTranslate !== false
+            prefs.autoTag = parsed.autoTag !== false
             prefs.inferGoal = parsed.inferGoal !== false
             prefs.collectIdeas = parsed.collectIdeas !== false
             if (parsed.modelConsent === 'granted' || parsed.modelConsent === 'declined') prefs.modelConsent = parsed.modelConsent
@@ -5373,6 +5401,7 @@ window.__ModuleLoader__.load({
           h('li', null, t('consentTranslate')),
           h('li', null, t('consentGoal')),
           h('li', null, t('consentIdeas')),
+          h('li', null, t('consentTags')),
         ),
         h('div', { style: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px' } }, t('consentCost')),
         h(
@@ -13494,6 +13523,8 @@ window.__ModuleLoader__.load({
       if (reason.kind === 'pair') return reason.text ? sdS('sdWhyPair', { x: reason.text }) : sdS('sdWhyPairAny')
       if (reason.kind === 'habit') return sdS('sdWhyHabit')
       if (reason.kind === 'picked') return sdS('sdWhyPicked')
+      if (reason.kind === 'tag') return sdS('sdWhyTag', { x: reason.text })
+      if (reason.kind === 'router') return sdS('sdWhyRouter', { x: reason.text })
       return ''
     }
     function sdTok(value) {
@@ -13647,7 +13678,7 @@ window.__ModuleLoader__.load({
                   })
                 }
                 lastKey = key
-                setData({ items: value.suggestions, libraries: Array.isArray(value.libraries) ? value.libraries : [], liveTokens: (value.budget && value.budget.liveTokens) || 0, failed: false })
+                setData({ items: value.suggestions, libraries: Array.isArray(value.libraries) ? value.libraries : [], liveTokens: (value.budget && value.budget.liveTokens) || 0, tagging: value.tagging || null, failed: false })
               })
               .catch(fail)
           }
@@ -13711,6 +13742,11 @@ window.__ModuleLoader__.load({
       '.__rp_sdName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:#dfe3e6}',
       '.__rp_sdPct{flex:none;font:10.5px ui-monospace,Consolas,monospace;color:#69737a}',
       
+      '.__rp_sdName{min-width:0}',
+      '.__rp_sdVia{display:block;margin-top:1px;font-size:10.5px;font-weight:400;color:#8b949a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.__rp_sdVia b{font-weight:600;color:#ffbf80;letter-spacing:.06em;margin-right:4px}',
+      '.__rp_sdTag{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 6px 0;padding:6px 8px;border-left:2px solid rgba(255,127,0,.6);background:rgba(255,127,0,.06);font-size:11.5px;color:#a8b0b6;line-height:1.45}',
+      '.__rp_sdTag .__rp_sdBtn{flex:none}',
       '.__rp_sdOpen{margin:2px 6px 6px 38px;font-size:11.5px;color:#8b949a;line-height:1.55;animation:__rp_sdIn .16s ease-out both}',
       '.__rp_sdOpen .__rp_sdWhy{margin:0 4px 4px 0}',
       '.__rp_sdOpen .__rp_sdBtn{margin-top:4px}',
@@ -13762,7 +13798,14 @@ window.__ModuleLoader__.load({
               },
             },
             h('span', { className: '__rp_sdChip' }, item.live ? sdGlyph(item) : sdLock()),
-            h('span', { className: '__rp_sdName' }, sdLabel(item)),
+            h(
+              'span',
+              { className: '__rp_sdName' },
+              sdLabel(item),
+              item.router && item.via && item.via.length && !compact
+                ? h('small', { className: '__rp_sdVia' }, h('b', null, sdS('sdRouterBadge')), '→ ' + item.via.slice(0, 2).map(sdLabel).join(' · '))
+                : null,
+            ),
             h('span', { className: '__rp_sdPct' }, Math.round(item.match * 100)),
           ),
           selected
@@ -13777,9 +13820,29 @@ window.__ModuleLoader__.load({
                   null,
                   sdTok(item.tokens) + ' tok · ' + sdS('sdUses', { n: item.uses || 0 }) + (item.loaded ? ' · ' + sdS('sdLoaded') : ''),
                 ),
+                item.router && item.via && item.via.length
+                  ? h('div', null, sdS('sdRouterVia', { list: item.via.map(sdLabel).join(' · ') }))
+                  : null,
+                routerParked(item).length
+                  ? h('div', { style: { color: '#ffbf80' } }, sdS('sdRouterParked', { n: routerParked(item).filter(function (row) { return row.name !== item.name }).length || routerParked(item).length }))
+                  : null,
                 item.live
                   ? null
                   : h('div', { style: { color: limit && after > limit ? '#ff8a6a' : '#8b949a' } }, sdS('sdAfter', { after: sdTok(after) }) + (limit ? ' / ' + sdTok(limit) : '')),
+                routerParked(item).length
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: '__rp_sdBtn',
+                        title: sdS('sdLibEnableTip', { n: routerParked(item).length, tok: sdTok(sdSum(routerParked(item))) }),
+                        onClick: function () {
+                          props.onEnableLib({ id: 'router:' + item.name }, sdS('sdRouterSet', { x: sdLabel(item) }), routerParked(item))
+                        },
+                      },
+                      sdS('sdRouterEnable', { n: routerParked(item).length }),
+                    )
+                  : null,
                 h(
                   'button',
                   {
@@ -13866,8 +13929,53 @@ window.__ModuleLoader__.load({
                 : null,
             )
           : null,
+        !compact ? h(TagStatus, { tagging: props.tagging, onRun: props.onRunTags }) : null,
         h('div', { className: '__rp_sdFoot' }, sdS('sdFoot')),
       )
+    }
+
+    /** 总控要用、但还停着的技能（命中的子技能 + 总控自己），按启用接口要的形状给出。 */
+    function routerParked(item) {
+      if (!item || !item.router) return []
+      var list = (item.via || []).filter(function (child) {
+        return child.live === false && child.movable !== false && !(child.inUse && child.inUse.length)
+      })
+      if (!item.live && item.movable) list = [{ name: item.name, directoryName: item.directoryName, tokens: item.tokens, inUse: item.inUse || [] }].concat(list)
+      return list.map(function (child) {
+        return { name: child.name, directoryName: child.directoryName || child.name, tokens: child.tokens || 0, inUse: child.inUse || [] }
+      })
+    }
+
+    /** 标签状态：没打完时说明推荐只能按字面匹配，给一个手动生成的按钮；正在打显示进度；失败可重试。 */
+    function TagStatus(props) {
+      var tagging = props.tagging
+      if (!tagging || !tagging.total) return null
+      if (tagging.running) return h('div', { className: '__rp_sdTag', role: 'status' }, sdS('sdTagRunning', { done: tagging.tagged || 0, total: tagging.total }))
+      if (!tagging.pending) return null
+      return h(
+        'div',
+        { className: '__rp_sdTag' },
+        h('span', null, tagging.lastError ? sdS('sdTagError', { code: tagging.lastError }) : sdS('sdTagPending', { n: tagging.pending })),
+        h(
+          'button',
+          { type: 'button', className: '__rp_sdBtn', title: sdS('sdTagRunTip', { calls: Math.ceil(tagging.pending / 12) }), onClick: props.onRun },
+          sdS('sdTagRun'),
+        ),
+      )
+    }
+
+    /** 请 Host 开始打标签（它在后台跑，进度随推荐数据回来）。 */
+    function sdRunTags() {
+      return fetch('/dsh-running-panel/skill-tags', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(function () {})
+    }
+
+    /** 自动打标签：同意过模型调用、没关掉、有待打的、没在跑、上次没失败；每次加载页面最多自动触发一次。 */
+    var sdAutoTagged = false
+    function maybeAutoTag(tagging) {
+      if (sdAutoTagged || !tagging || tagging.running || tagging.lastError || !tagging.pending) return
+      if (typeof modelAllowed !== 'function' || !modelAllowed('autoTag')) return
+      sdAutoTagged = true
+      sdRunTags()
     }
 
     function SkillDock(props) {
@@ -13897,6 +14005,22 @@ window.__ModuleLoader__.load({
       var setToast = toastPair[1]
       var busy = React.useRef(false)
       var limitTokens = Math.round(budgetLimitChars() / 4)
+      React.useEffect(
+        function () {
+          maybeAutoTag(data.tagging)
+          // 正在打标签时每 4 s 刷新一次进度，打完停。
+          if (!data.tagging || !data.tagging.running) return undefined
+          var timer = window.setTimeout(function () {
+            setNonce(function (n) {
+              return n + 1
+            })
+          }, 4000)
+          return function () {
+            window.clearTimeout(timer)
+          }
+        },
+        [data.tagging],
+      )
       var close = React.useCallback(function () {
         setClosing(true)
         window.setTimeout(function () {
@@ -14271,6 +14395,10 @@ window.__ModuleLoader__.load({
                 onDismiss: dismiss,
                 onEnableLib: enableLib,
                 libraries: data.libraries,
+                tagging: data.tagging,
+                onRunTags: function () {
+                  sdRunTags().then(refresh)
+                },
               })
             : null,
           toast

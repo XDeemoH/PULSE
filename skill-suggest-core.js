@@ -15,6 +15,13 @@
  * 本会话已经加载过的技能 ×0.5：模型已经有它了，再推荐价值不大；已停用的 ×0.85：要多一步启用。
  * 另有：覆盖度（命中词越多越可信）、名字专注度（名字讲的是别的事就打折）、你点选过的加分，
  * 最后只保留不低于第一名 45% 的结果。
+ *
+ * 双向标签（1.2.1）：
+ * - 技能这边：模型给每个技能打一次标签（固定动作表里选 1–3 个动作、1 个大类 + 几个小类领域、几句用户会怎么说），缓存在本机。
+ *   标签词并进技能词表（领域、说法比说明更值钱）。
+ * - 草稿这边：本机实时识别动作词（「审一下」→ 审查）。动作和领域都对上 ×1.3；草稿有动作但和技能的动作对不上 ×0.85。
+ * - 总控：正文点名了 ≥5 个同库技能的技能（如 using-agent-skills）。子技能命中时推总控，理由写「会交给 xx」；
+ *   草稿里直接点了子技能的名字时照常推子技能。
  */
 
 export const SUGGEST_MIN = 0.25
@@ -102,7 +109,124 @@ export function skillTerms(skill) {
   add(skill.zh, 3)
   add(skill.description, 1)
   add(skill.descriptionZh, 1)
+  const tags = skill.tags
+  if (tags && typeof tags === 'object') {
+    add((tags.major || []).join(' '), 2)
+    add((tags.minor || []).join(' '), 2.5)
+    add((tags.phrases || []).join(' '), 2)
+  }
   return terms
+}
+
+/**
+ * 固定的动作表：模型打标签时只能从这里选；草稿这边按触发词在本机识别。
+ * 触发词是子串匹配（中文）或整词匹配（英文），宁可少认不乱认。
+ */
+export const ACTIONS = [
+  { id: '创作', en: 'write', zh: ['写', '编写', '创作', '起草', '撰写', '构思'], words: ['write', 'draft', 'compose', 'author'] },
+  { id: '修改', en: 'edit', zh: ['修改', '润色', '重写', '改写', '改一', '改下', '改成', '精简'], words: ['edit', 'rewrite', 'revise', 'polish'] },
+  { id: '审查', en: 'review', zh: ['审查', '审一', '审下', '评审', '检查', '把关', '挑毛病'], words: ['review', 'audit', 'critique', 'check'] },
+  { id: '排错', en: 'debug', zh: ['排错', '排查', '报错', '修bug', '修 bug', 'bug', '崩了', '崩溃', '卡住', '不工作', '跑不起来', '出错'], words: ['debug', 'fix', 'error', 'crash', 'broken'] },
+  { id: '设计', en: 'design', zh: ['设计', '方案', '原型'], words: ['design', 'prototype', 'mockup'] },
+  { id: '规划', en: 'plan', zh: ['规划', '计划', '拆任务', '路线图', '排期'], words: ['plan', 'roadmap', 'breakdown'] },
+  { id: '生成', en: 'generate', zh: ['生成', '画', '出图', '渲染', '做一张', '做个', '做一个'], words: ['generate', 'render', 'create'] },
+  { id: '分析', en: 'analyze', zh: ['分析', '拆解', '研究', '调研', '逆向', '对比'], words: ['analyze', 'analyse', 'research', 'compare'] },
+  { id: '整理', en: 'organize', zh: ['整理', '梳理', '归纳', '总结', '理一下', '理清'], words: ['organize', 'summarize', 'sort'] },
+  { id: '优化', en: 'optimize', zh: ['优化', '提速', '加速', '变快', '太慢', '卡顿'], words: ['optimize', 'speed', 'performance'] },
+  { id: '测试', en: 'test', zh: ['测试', '验证', '单测'], words: ['test', 'verify'] },
+  { id: '讲解', en: 'explain', zh: ['解释', '讲解', '讲讲', '教我', '是什么意思'], words: ['explain', 'teach', 'learn'] },
+  { id: '发布', en: 'ship', zh: ['发布', '上线', '部署', '打包'], words: ['deploy', 'release', 'ship', 'publish'] },
+  { id: '转换', en: 'convert', zh: ['转换', '导出', '转成', '转为'], words: ['convert', 'export'] },
+  { id: '剪辑', en: 'cut', zh: ['剪辑', '剪一', '剪成', '剪掉', '配字幕', '加字幕'], words: ['cut', 'trim', 'subtitle'] },
+]
+const ACTION_IDS = new Set(ACTIONS.map((action) => action.id))
+
+/** 草稿里出现了哪些动作（动作 id 集合）。 */
+export function detectActions(text) {
+  const value = String(text || '').toLowerCase()
+  const words = new Set(value.match(/[a-z]+/g) || [])
+  const out = new Set()
+  for (const action of ACTIONS) {
+    if (action.zh.some((key) => value.includes(key)) || action.words.some((word) => words.has(word))) out.add(action.id)
+  }
+  return out
+}
+
+/**
+ * 总控识别：技能正文里点名了 ≥ min 个其他已装技能（只认带连字符的名字，普通单词太容易误中），并且
+ * 名字或说明自称在分派（route / router / which skill / coordinating / 总控 …），或者点名多到 ≥ 20 个。
+ * 只看点名数会把结尾列了一串「相关技能」的普通技能也当成总控。
+ * rows: [{ name, description, body }]；返回 Map<总控名, 子技能名[]>。
+ */
+const ROUTER_WORDS = /\brout(e|er|es|ing)\b|meta-skill|which skill|decide which|dispatch|orchestrat|coordinat|总控|路由|调度|分派/i
+
+export function findRouters(rows, min = 5) {
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row && row.name)
+  const names = list.map((row) => String(row.name)).filter((name) => name.includes('-') && name.length >= 6)
+  const routers = new Map()
+  for (const row of list) {
+    const body = String(row.body || '').toLowerCase()
+    if (!body) continue
+    const children = names.filter((name) => {
+      if (name === row.name) return false
+      const key = name.toLowerCase()
+      let at = body.indexOf(key)
+      while (at >= 0) {
+        const before = body.charAt(at - 1)
+        const after = body.charAt(at + key.length)
+        if (!/[a-z0-9-]/.test(before) && !/[a-z0-9-]/.test(after)) return true
+        at = body.indexOf(key, at + 1)
+      }
+      return false
+    })
+    const selfDescribed = ROUTER_WORDS.test(String(row.name) + ' ' + String(row.description || ''))
+    if (children.length >= min && (selfDescribed || children.length >= 20)) routers.set(String(row.name), [...new Set(children)])
+  }
+  return routers
+}
+
+/** 打标签的提示词：一批技能（name + 说明 + 正文开头），要求只回 JSON。 */
+export function tagPrompt(batch) {
+  const actions = ACTIONS.map((action) => action.id + '(' + action.en + ')').join('、')
+  const items = batch.map((row) => ({ name: row.name, description: String(row.description || '').slice(0, 600), excerpt: String(row.excerpt || '').slice(0, 600) }))
+  return [
+    '你在给 AI 技能（skill）打检索标签，用于根据用户正在输入的话推荐技能。',
+    '对每个技能输出：',
+    '- action：从这张固定动作表里选 1–3 个最贴切的（只写中文 id）：' + actions,
+    '- major：1 个中文大类领域（2–4 字，如 编剧、前端、视频剪辑、游戏设计）',
+    '- minor：2–5 个中文小类（2–6 字，具体对象或环节，如 时间线、分镜、配色、接口）',
+    '- phrases：3–6 句中国用户想用这个技能时会怎么说（口语、短、不要出现技能名），再加 1–2 句英文',
+    '只输出 JSON 数组，不要解释：[{"name":"…","action":["…"],"major":"…","minor":["…"],"phrases":["…"]}]',
+    '',
+    JSON.stringify(items),
+  ].join('\n')
+}
+
+/** 解析模型回复；只保留这批里有的技能、动作表里有的动作，字段做长度限制。 */
+export function parseTagReply(text, batch) {
+  const raw = String(text || '')
+  const start = raw.indexOf('[')
+  const end = raw.lastIndexOf(']')
+  if (start < 0 || end <= start) return []
+  let data
+  try {
+    data = JSON.parse(raw.slice(start, end + 1))
+  } catch {
+    return []
+  }
+  const wanted = new Set(batch.map((row) => row.name))
+  const clean = (list, max, len) => (Array.isArray(list) ? list : []).map((item) => String(item || '').trim()).filter((item) => item && item.length <= len).slice(0, max)
+  const out = []
+  for (const row of Array.isArray(data) ? data : []) {
+    if (!row || !wanted.has(row.name)) continue
+    const action = clean(row.action, 3, 4).filter((id) => ACTION_IDS.has(id))
+    const major = clean([row.major], 1, 8)
+    const minor = clean(row.minor, 5, 12)
+    const phrases = clean(row.phrases, 8, 40)
+    if (!major.length && !minor.length && !phrases.length) continue
+    out.push({ name: row.name, tags: { action, major, minor, phrases } })
+  }
+  return out
 }
 
 /** 所有技能的 IDF：log(1 + N / 含该词的技能数)。 */
@@ -199,6 +323,7 @@ export function suggestSkills(skills, context = {}) {
   const termSets = list.map(skillTerms)
   const idf = inverseFrequency(termSets)
   const draftTerms = queryTerms(refs.text)
+  const draftActions = detectActions(refs.text)
   const recent = (Array.isArray(context.recent) ? context.recent : []).slice(0, 3).map(queryTerms)
   // 搭档关系双向算：已用技能把它列为常用搭档，或它把某个已用技能列为常用搭档，都算一次。
   const togetherOf = (skill) => (Array.isArray(skill.together) ? skill.together : [])
@@ -217,6 +342,20 @@ export function suggestSkills(skills, context = {}) {
     const coverage = maxHits > 1 && draft.hits ? Math.pow(draft.hits / maxHits, 0.7) : 1
     let raw = draft.score * coverage * nameFocus(terms, draftTerms, idf)
     if (draft.term) reasons.push({ kind: 'draft', text: draft.term, weight: draft.score })
+    // 双向标签：动作 × 领域。两边都对上最可信；草稿说了动作但技能不做这个动作，打折。
+    const tags = skill.tags && typeof skill.tags === 'object' ? skill.tags : null
+    if (tags && raw > 0 && draftActions.size) {
+      const actionHit = (tags.action || []).find((id) => draftActions.has(id))
+      const domainTerms = new Map()
+      for (const text of [].concat(tags.major || [], tags.minor || [], tags.phrases || [])) for (const term of tokenize(text)) domainTerms.set(term, 1)
+      const domainHit = overlap(draftTerms, domainTerms, idf)
+      if (actionHit && domainHit.score > 0) {
+        raw *= 1.3
+        reasons.push({ kind: 'tag', text: actionHit + ' · ' + domainHit.term, weight: raw })
+      } else if (!actionHit && (tags.action || []).length) {
+        raw *= 0.85
+      }
+    }
     let recentScore = 0
     let recentTerm = ''
     recent.forEach((tokens, i) => {
@@ -261,8 +400,44 @@ export function suggestSkills(skills, context = {}) {
       loaded: used.has(skill.name),
     })
   })
+  foldIntoRouters(results, list, refs.text)
   results.sort((a, b) => b.match - a.match || a.name.localeCompare(b.name))
   // 相对门槛：低于第一名 45% 的多半是凑数的弱匹配，不展示。
   const floor = results.length ? results[0].match * 0.45 : 0
   return results.filter((row) => row.match >= floor).slice(0, SUGGEST_MAX)
+}
+
+/**
+ * 子技能并进总控：skills 里带 routes（子技能名数组）的是总控。子技能命中时，总控拿到「子技能最高分 × 0.95」
+ * （总控自己分更高就用自己的），理由写会交给谁；子技能本身从结果里拿掉——除非草稿直接点了它的名字或中文名。
+ * 总控上带 via（命中的子技能，最多 3 个）和 parkedChildren（停用的子技能数），界面据此提示要不要整库启用。
+ */
+export function foldIntoRouters(results, skills, draftText) {
+  const routers = skills.filter((skill) => Array.isArray(skill.routes) && skill.routes.length)
+  if (!routers.length) return results
+  const text = String(draftText || '').toLowerCase()
+  const named = (row) => text.includes(String(row.name).toLowerCase()) || Boolean(row.zh && text.includes(String(row.zh).toLowerCase()))
+  const byName = new Map(skills.map((skill) => [skill.name, skill]))
+  for (const router of routers) {
+    const children = new Set(router.routes)
+    const hits = results.filter((row) => children.has(row.name)).sort((a, b) => b.match - a.match)
+    if (!hits.length) continue
+    let entry = results.find((row) => row.name === router.name)
+    const best = Math.round(hits[0].match * 0.95 * 100) / 100
+    if (!entry) {
+      entry = { name: router.name, zh: router.zh || '', match: best, reasons: [], live: router.live !== false, movable: Boolean(router.movable), tokens: Number(router.tokens) || 0, group: router.group || 'ops', loaded: false }
+      results.push(entry)
+    } else if (best > entry.match) {
+      entry.match = best
+    }
+    entry.router = true
+    entry.via = hits.slice(0, 3).map((row) => ({ name: row.name, zh: row.zh || '', live: row.live }))
+    entry.parkedChildren = router.routes.filter((name) => byName.has(name) && byName.get(name).live === false).length
+    entry.reasons = [{ kind: 'router', text: hits[0].zh || hits[0].name }].concat(entry.reasons.filter((reason) => reason.kind !== 'router')).slice(0, 2)
+    for (const row of hits) {
+      if (named(row)) continue
+      results.splice(results.indexOf(row), 1)
+    }
+  }
+  return results
 }

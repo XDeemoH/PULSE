@@ -55,7 +55,7 @@ import { createUndoStore, validDirectoryName } from './undo-store.js'
 import { createSessionDiskProbe, decodeSessionLog, findSessionOnDisk } from './session-store.js'
 import { buildScene, parseEventLines } from './scene-core.js'
 import { suggestEchoes } from './suggest-core.js'
-import { suggestSkills } from './skill-suggest-core.js'
+import { findRouters, parseTagReply, suggestSkills, tagPrompt } from './skill-suggest-core.js'
 import { activeProfile, loadoutPlan, removeProfile, saveProfile, switchPlan, updateProfile } from './profile-core.js'
 import { catalogOverlayPath, readCatalogOverlay, updateCatalogOverlay } from './catalog-overlay.js'
 import { spawn } from 'node:child_process'
@@ -81,6 +81,7 @@ const PROFILES_PATH = '/dsh-running-panel/profiles'
 const LOADOUT_PATH = '/dsh-running-panel/loadout'
 const SEARCH_PATH = '/dsh-running-panel/search'
 const SKILL_SUGGEST_PATH = '/dsh-running-panel/skill-suggest'
+const SKILL_TAGS_PATH = '/dsh-running-panel/skill-tags'
 /** 等高线工坊是一个单文件 HTML（约 46KB，图形全部由程序生成）；启动时读一次，路由直接吐。 */
 const STUDIO_HTML = (() => {
   try {
@@ -3367,6 +3368,186 @@ export function apply(ctx) {
       }
     }
 
+    /* ── 技能标签：模型给每个技能打一次检索标签（动作 · 领域 · 常见说法），缓存在本机 ──────── */
+
+    /**
+     * 存在 $DSH_HOME/running-panel/skill-tags.json：{ version, tags: { 技能名: { hash, action, major, minor, phrases, at, model } } }。
+     * hash 是说明文字的指纹：技能更新了说明才重打。只在被请求时跑（推荐栏按设置自动请求，或用户手动点）。
+     * 同一次扫描顺便识别总控（正文点名 ≥5 个已装技能），推荐时子技能并进总控。
+     */
+    const TAGS_FILE = join(STORE_DIR, 'skill-tags.json')
+    const TAG_BATCH = 12
+    const TAG_ROUNDS = 40
+    const TAG_TIMEOUT = 120_000
+    const TEXT_SCAN_TTL = 60_000
+    const tagStore = { version: 1, tags: {} }
+    const tagState = { running: false, lastAt: 0, lastCount: 0, lastError: '', model: '' }
+    let tagLoad = null
+    let textScan = null
+
+    function loadTags() {
+      if (!tagLoad) {
+        tagLoad = readFile(TAGS_FILE, 'utf8')
+          .then((text) => {
+            const data = JSON.parse(text)
+            if (data && data.tags && typeof data.tags === 'object' && !Array.isArray(data.tags)) tagStore.tags = data.tags
+          })
+          .catch(() => {})
+      }
+      return tagLoad
+    }
+
+    async function saveTags() {
+      await mkdir(STORE_DIR, { recursive: true })
+      const tmp = TAGS_FILE + '.tmp'
+      await writeFile(tmp, JSON.stringify(tagStore), 'utf8')
+      await rename(tmp, TAGS_FILE)
+    }
+
+    /** FNV-1a 32 位指纹：只用来判断说明有没有变。 */
+    function textHash(text) {
+      let hash = 0x811c9dc5
+      const value = String(text || '')
+      for (let i = 0; i < value.length; i += 1) {
+        hash ^= value.charCodeAt(i)
+        hash = Math.imul(hash, 0x01000193) >>> 0
+      }
+      return hash.toString(16)
+    }
+
+    /** SKILL.md → 说明（支持 YAML 的 > / | 多行写法）和正文。 */
+    function readSkillText(text) {
+      const raw = String(text || '')
+      const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)
+      const front = match ? match[1] : ''
+      const body = match ? raw.slice(match[0].length) : raw
+      const lines = front.split(/\r?\n/)
+      let name = ''
+      let description = ''
+      for (let i = 0; i < lines.length; i += 1) {
+        const kv = lines[i].match(/^([A-Za-z_-]+):\s*(.*)$/)
+        if (!kv) continue
+        let value = kv[2].trim()
+        if (kv[1] === 'description' && /^[>|][-+]?$/.test(value)) {
+          const parts = []
+          for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j += 1) parts.push(lines[j].trim())
+          value = parts.join(' ')
+        }
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1)
+        if (kv[1] === 'name') name = value
+        if (kv[1] === 'description') description = value
+      }
+      return { name, description, body }
+    }
+
+    /** 已装技能（启用 + 停用）的说明、正文开头和总控关系；60 s 内复用。 */
+    async function scanSkillTexts() {
+      if (textScan && Date.now() - textScan.at < TEXT_SCAN_TTL) return textScan
+      const rows = []
+      const seen = new Set()
+      for (const root of [join(homedir(), '.agents', 'skills'), PARKED_DIR]) {
+        let entries = []
+        try {
+          entries = await readdir(root, { withFileTypes: true })
+        } catch {
+          continue
+        }
+        for (const entry of entries) {
+          if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+          try {
+            const parsed = readSkillText(await readFile(join(root, entry.name, 'SKILL.md'), 'utf8'))
+            const name = parsed.name || entry.name
+            if (seen.has(name)) continue
+            seen.add(name)
+            const excerpt = parsed.body.replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600)
+            rows.push({ name, description: parsed.description, excerpt, body: parsed.body.slice(0, 12000) })
+          } catch {
+            /* 没有 SKILL.md 的目录不是技能 */
+          }
+        }
+      }
+      textScan = { at: Date.now(), rows, routers: findRouters(rows) }
+      return textScan
+    }
+
+    async function tagQueue() {
+      await loadTags()
+      const scan = await scanSkillTexts()
+      return scan.rows.filter((row) => {
+        const saved = tagStore.tags[row.name]
+        return !saved || saved.hash !== textHash(row.description)
+      })
+    }
+
+    async function tagStatus() {
+      await loadTags()
+      const scan = await scanSkillTexts()
+      const pending = (await tagQueue()).length
+      return { ...tagState, pending, total: scan.rows.length, tagged: scan.rows.length - pending, routers: scan.routers.size }
+    }
+
+    async function runTagging() {
+      if (tagState.running) return
+      tagState.running = true
+      tagState.lastError = ''
+      let written = 0
+      try {
+        const target = translateTarget()
+        tagState.model = target.provider + '/' + target.model
+        for (let round = 0; round < TAG_ROUNDS; round += 1) {
+          const queue = await tagQueue()
+          if (!queue.length) break
+          const batch = queue.slice(0, TAG_BATCH)
+          const reply = await callModel(target, tagPrompt(batch), { purpose: 'pulse-tags', maxTokens: 4096, timeoutMs: TAG_TIMEOUT, timeoutCode: 'tag_timeout' })
+          const results = parseTagReply(reply, batch)
+          if (!results.length) throw coded('tag_unparseable')
+          const at = Date.now()
+          for (const result of results) {
+            const row = batch.find((item) => item.name === result.name)
+            tagStore.tags[result.name] = { ...result.tags, hash: textHash(row ? row.description : ''), at, model: tagState.model }
+          }
+          await saveTags()
+          written += results.length
+          markDirty()
+          // 模型漏了几个就先停：下一轮还会选到同样的条目，不在这里反复花钱。
+          if (results.length < batch.length) break
+        }
+      } catch (error) {
+        tagState.lastError = String((error && (error.code || error.message)) || error)
+      } finally {
+        tagState.running = false
+        tagState.lastAt = Date.now()
+        tagState.lastCount = written
+        markDirty()
+      }
+    }
+
+    /** 推荐用：技能名 → { tags, routes }。 */
+    async function skillTagInfo() {
+      await loadTags()
+      const scan = await scanSkillTexts()
+      return { tags: tagStore.tags, routers: scan.routers }
+    }
+
+    async function skillTagsHandler(req, res) {
+      const send = (code, body) => {
+        res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify(body))
+      }
+      try {
+        if (req.method === 'GET') return send(200, await tagStatus())
+        if (req.method === 'POST') {
+          if (crossSiteWrite(req)) return send(403, { error: 'cross-site request refused' })
+          await readJsonBody(req)
+          if (!tagState.running) runTagging().catch(() => {})
+          return send(202, { ...(await tagStatus()), running: true })
+        }
+        return send(405, { error: 'method not allowed' })
+      } catch (error) {
+        return send((error && error.status) || 500, { error: String(error && error.message ? error.message : error) })
+      }
+    }
+
 
     /** 落盘用的总计：已落盘的基线 + 本次运行新增（不重复累加）。 */
     /** 被清理的会话：本次运行的增量并进跨会话累计，单会话计数留一份精简记录供落盘。 */
@@ -4114,6 +4295,7 @@ export function apply(ctx) {
         for (const [name, count] of Object.entries(body.picked).slice(0, 300)) if (typeof name === 'string' && Number.isFinite(Number(count))) picked[name] = Math.max(0, Math.min(1000, Number(count)))
       }
       const { session, catalog, skills } = await buildLoadoutSkills(sessionId)
+      const tagInfo = await skillTagInfo()
       const state = states.get(sessionId)
       const used = state ? Object.entries(state.skills).filter(([, record]) => record && record.total + (record.base || 0) > 0).map(([name]) => name) : []
       const rows = skills.map((skill) => {
@@ -4125,11 +4307,18 @@ export function apply(ctx) {
           zh: label && label.zh ? label.zh : '',
           descriptionZh: desc && desc.zh ? desc.zh : '',
           together: skill.together,
+          tags: tagInfo.tags[skill.name] || null,
+          routes: tagInfo.routers.get(skill.name) || null,
         }
       })
       const suggestions = suggestSkills(rows, { draft, referenced, recent: recentUserTexts(session), used, dismissed, picked }).map((row) => {
         const skill = skills.find((item) => item.name === row.name)
-        return { ...row, lib: skill ? skill.lib : 'user', directoryName: skill ? skill.directoryName : row.name, uses: skill ? skill.uses : 0, inUse: skill ? skill.inUse : [] }
+        // 总控：命中的子技能补上目录名和体积，推荐栏据此提供「连同子技能一起启用」。
+        const via = Array.isArray(row.via) ? row.via.map((child) => {
+          const found = skills.find((item) => item.name === child.name)
+          return { ...child, directoryName: found ? found.directoryName : child.name, tokens: found ? found.tokens : 0, movable: found ? found.movable : false, inUse: found ? found.inUse || [] : [] }
+        }) : undefined
+        return { ...row, via, lib: skill ? skill.lib : 'user', directoryName: skill ? skill.directoryName : row.name, uses: skill ? skill.uses : 0, inUse: skill ? skill.inUse : [] }
       })
       const liveTokens = skills.filter((skill) => skill.live).reduce((sum, skill) => sum + skill.tokens, 0)
       // 推荐涉及到的库：名字（中英）和库里还停着的技能，面板据此分组，并提供「整库启用」。
@@ -4144,7 +4333,7 @@ export function apply(ctx) {
           parked: parked.map((skill) => ({ name: skill.name, directoryName: skill.directoryName, tokens: skill.tokens, inUse: skill.inUse || [] })),
         }
       })
-      return send(200, { ok: true, suggestions, libraries, budget: { liveTokens } })
+      return send(200, { ok: true, suggestions, libraries, budget: { liveTokens }, tagging: await tagStatus() })
     } catch (error) {
       return send((error && error.status) || 500, { error: String(error && (error.code || error.message) || error) })
     }
@@ -4528,6 +4717,9 @@ export function apply(ctx) {
   )
   ctx.effect(() =>
     ctx.webServer.register({ kind: 'exact', path: SKILL_SUGGEST_PATH, handler: admitted(skillSuggestHandler) }),
+  )
+  ctx.effect(() =>
+    ctx.webServer.register({ kind: 'exact', path: SKILL_TAGS_PATH, handler: admitted(skillTagsHandler) }),
   )
   ctx.effect(() =>
     ctx.webServer.register({ kind: 'exact', path: IDEA_PATH, handler: admitted(ideaHandler) }),

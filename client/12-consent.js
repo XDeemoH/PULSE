@@ -36,6 +36,7 @@
           h('li', null, t('consentTranslate')),
           h('li', null, t('consentGoal')),
           h('li', null, t('consentIdeas')),
+          h('li', null, t('consentTags')),
         ),
         h('div', { style: { color: 'var(--dsw-alias-label-tertiary)', fontSize: '12px' } }, t('consentCost')),
         h(

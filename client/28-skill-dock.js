@@ -116,6 +116,8 @@
       if (reason.kind === 'pair') return reason.text ? sdS('sdWhyPair', { x: reason.text }) : sdS('sdWhyPairAny')
       if (reason.kind === 'habit') return sdS('sdWhyHabit')
       if (reason.kind === 'picked') return sdS('sdWhyPicked')
+      if (reason.kind === 'tag') return sdS('sdWhyTag', { x: reason.text })
+      if (reason.kind === 'router') return sdS('sdWhyRouter', { x: reason.text })
       return ''
     }
     function sdTok(value) {
@@ -269,7 +271,7 @@
                   })
                 }
                 lastKey = key
-                setData({ items: value.suggestions, libraries: Array.isArray(value.libraries) ? value.libraries : [], liveTokens: (value.budget && value.budget.liveTokens) || 0, failed: false })
+                setData({ items: value.suggestions, libraries: Array.isArray(value.libraries) ? value.libraries : [], liveTokens: (value.budget && value.budget.liveTokens) || 0, tagging: value.tagging || null, failed: false })
               })
               .catch(fail)
           }
@@ -333,6 +335,11 @@
       '.__rp_sdName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:#dfe3e6}',
       '.__rp_sdPct{flex:none;font:10.5px ui-monospace,Consolas,monospace;color:#69737a}',
       
+      '.__rp_sdName{min-width:0}',
+      '.__rp_sdVia{display:block;margin-top:1px;font-size:10.5px;font-weight:400;color:#8b949a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.__rp_sdVia b{font-weight:600;color:#ffbf80;letter-spacing:.06em;margin-right:4px}',
+      '.__rp_sdTag{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 6px 0;padding:6px 8px;border-left:2px solid rgba(255,127,0,.6);background:rgba(255,127,0,.06);font-size:11.5px;color:#a8b0b6;line-height:1.45}',
+      '.__rp_sdTag .__rp_sdBtn{flex:none}',
       '.__rp_sdOpen{margin:2px 6px 6px 38px;font-size:11.5px;color:#8b949a;line-height:1.55;animation:__rp_sdIn .16s ease-out both}',
       '.__rp_sdOpen .__rp_sdWhy{margin:0 4px 4px 0}',
       '.__rp_sdOpen .__rp_sdBtn{margin-top:4px}',
@@ -384,7 +391,14 @@
               },
             },
             h('span', { className: '__rp_sdChip' }, item.live ? sdGlyph(item) : sdLock()),
-            h('span', { className: '__rp_sdName' }, sdLabel(item)),
+            h(
+              'span',
+              { className: '__rp_sdName' },
+              sdLabel(item),
+              item.router && item.via && item.via.length && !compact
+                ? h('small', { className: '__rp_sdVia' }, h('b', null, sdS('sdRouterBadge')), '→ ' + item.via.slice(0, 2).map(sdLabel).join(' · '))
+                : null,
+            ),
             h('span', { className: '__rp_sdPct' }, Math.round(item.match * 100)),
           ),
           selected
@@ -399,9 +413,29 @@
                   null,
                   sdTok(item.tokens) + ' tok · ' + sdS('sdUses', { n: item.uses || 0 }) + (item.loaded ? ' · ' + sdS('sdLoaded') : ''),
                 ),
+                item.router && item.via && item.via.length
+                  ? h('div', null, sdS('sdRouterVia', { list: item.via.map(sdLabel).join(' · ') }))
+                  : null,
+                routerParked(item).length
+                  ? h('div', { style: { color: '#ffbf80' } }, sdS('sdRouterParked', { n: routerParked(item).filter(function (row) { return row.name !== item.name }).length || routerParked(item).length }))
+                  : null,
                 item.live
                   ? null
                   : h('div', { style: { color: limit && after > limit ? '#ff8a6a' : '#8b949a' } }, sdS('sdAfter', { after: sdTok(after) }) + (limit ? ' / ' + sdTok(limit) : '')),
+                routerParked(item).length
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: '__rp_sdBtn',
+                        title: sdS('sdLibEnableTip', { n: routerParked(item).length, tok: sdTok(sdSum(routerParked(item))) }),
+                        onClick: function () {
+                          props.onEnableLib({ id: 'router:' + item.name }, sdS('sdRouterSet', { x: sdLabel(item) }), routerParked(item))
+                        },
+                      },
+                      sdS('sdRouterEnable', { n: routerParked(item).length }),
+                    )
+                  : null,
                 h(
                   'button',
                   {
@@ -488,8 +522,53 @@
                 : null,
             )
           : null,
+        !compact ? h(TagStatus, { tagging: props.tagging, onRun: props.onRunTags }) : null,
         h('div', { className: '__rp_sdFoot' }, sdS('sdFoot')),
       )
+    }
+
+    /** 总控要用、但还停着的技能（命中的子技能 + 总控自己），按启用接口要的形状给出。 */
+    function routerParked(item) {
+      if (!item || !item.router) return []
+      var list = (item.via || []).filter(function (child) {
+        return child.live === false && child.movable !== false && !(child.inUse && child.inUse.length)
+      })
+      if (!item.live && item.movable) list = [{ name: item.name, directoryName: item.directoryName, tokens: item.tokens, inUse: item.inUse || [] }].concat(list)
+      return list.map(function (child) {
+        return { name: child.name, directoryName: child.directoryName || child.name, tokens: child.tokens || 0, inUse: child.inUse || [] }
+      })
+    }
+
+    /** 标签状态：没打完时说明推荐只能按字面匹配，给一个手动生成的按钮；正在打显示进度；失败可重试。 */
+    function TagStatus(props) {
+      var tagging = props.tagging
+      if (!tagging || !tagging.total) return null
+      if (tagging.running) return h('div', { className: '__rp_sdTag', role: 'status' }, sdS('sdTagRunning', { done: tagging.tagged || 0, total: tagging.total }))
+      if (!tagging.pending) return null
+      return h(
+        'div',
+        { className: '__rp_sdTag' },
+        h('span', null, tagging.lastError ? sdS('sdTagError', { code: tagging.lastError }) : sdS('sdTagPending', { n: tagging.pending })),
+        h(
+          'button',
+          { type: 'button', className: '__rp_sdBtn', title: sdS('sdTagRunTip', { calls: Math.ceil(tagging.pending / 12) }), onClick: props.onRun },
+          sdS('sdTagRun'),
+        ),
+      )
+    }
+
+    /** 请 Host 开始打标签（它在后台跑，进度随推荐数据回来）。 */
+    function sdRunTags() {
+      return fetch('/dsh-running-panel/skill-tags', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(function () {})
+    }
+
+    /** 自动打标签：同意过模型调用、没关掉、有待打的、没在跑、上次没失败；每次加载页面最多自动触发一次。 */
+    var sdAutoTagged = false
+    function maybeAutoTag(tagging) {
+      if (sdAutoTagged || !tagging || tagging.running || tagging.lastError || !tagging.pending) return
+      if (typeof modelAllowed !== 'function' || !modelAllowed('autoTag')) return
+      sdAutoTagged = true
+      sdRunTags()
     }
 
     function SkillDock(props) {
@@ -519,6 +598,22 @@
       var setToast = toastPair[1]
       var busy = React.useRef(false)
       var limitTokens = Math.round(budgetLimitChars() / 4)
+      React.useEffect(
+        function () {
+          maybeAutoTag(data.tagging)
+          // 正在打标签时每 4 s 刷新一次进度，打完停。
+          if (!data.tagging || !data.tagging.running) return undefined
+          var timer = window.setTimeout(function () {
+            setNonce(function (n) {
+              return n + 1
+            })
+          }, 4000)
+          return function () {
+            window.clearTimeout(timer)
+          }
+        },
+        [data.tagging],
+      )
       var close = React.useCallback(function () {
         setClosing(true)
         window.setTimeout(function () {
@@ -893,6 +988,10 @@
                 onDismiss: dismiss,
                 onEnableLib: enableLib,
                 libraries: data.libraries,
+                tagging: data.tagging,
+                onRunTags: function () {
+                  sdRunTags().then(refresh)
+                },
               })
             : null,
           toast

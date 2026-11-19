@@ -42,7 +42,7 @@ test('consent card: shown until a decision; allow enables background calls, decl
   assert.equal(ui.exports.modelAllowed('autoTranslate'), false)
   let card = ui.render(() => ui.exports.ModelConsent({ t }))
   assert.equal(card.props.className, '__rp_consent')
-  assert.equal(all(card, (n) => n.type === 'li').length, 3, 'lists what each feature sends')
+  assert.equal(all(card, (n) => n.type === 'li').length, 4, 'lists what each feature sends (translate, goal, ideas, tags)')
   all(card, (n) => n.type === 'button' && n.children.includes('consentAllow'))[0].props.onClick()
   assert.equal(ui.exports.modelAllowed('autoTranslate'), true)
   assert.equal(ui.render(() => ui.exports.ModelConsent({ t })), null, 'decided → card gone')

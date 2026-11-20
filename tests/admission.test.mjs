@@ -138,5 +138,6 @@ test('batchLabel: single skill, router suite, shared prefix, tag majority, then 
   assert.equal(batchLabel(at, ['ai-film-router', 'film-acting', 'film-synopsis'], { ...none, isRouter: (n) => n === 'ai-film-router' }).zh, 'ai-film-router 套件')
   assert.equal(batchLabel(at, ['3d-wood', '3d-metal', '3d-sky', 'leaves'], none).zh, '3d-* 系列')
   assert.equal(batchLabel(at, ['wood', 'metal', 'sky'], { ...none, majorOf: (n) => (n === 'sky' ? '天空' : '三维材质') }).zh, '三维材质 · 3 个')
+  assert.equal(batchLabel(at, ['3d-a', '3d-b', '3d-c', 'p', 'q', 'r', 's', 't'], none).zh, '3d-* 等 8 个')
   assert.equal(batchLabel(at, ['wood', 'metal'], none).zh, '11-14 21:10 安装 · 2 个')
 })

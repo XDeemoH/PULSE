@@ -34,7 +34,7 @@ const STOP = new Set(('the and for with use when this that you your from into an
   'please thanks now here good well really maybe some something').split(/\s+/))
 /** 含这些字的中文两字组多半是虚词拼接（帮我、一下、我把、查一），不当作词。 */
 const HAN_FILLER = new Set(Array.from('一的了我你他她它们把个下这那是在和有就也都要帮给吧呢吗啊么点些得着过被让请再还又很太更最'))
-const HAN_STOP = new Set(['做成', '好看', '可以', '然后', '现在', '需要', '东西', '问题', '看看', '一样', '什么', '怎么', '如何', '感觉', '觉得', '时候', '之后', '之前', '这样', '那样'])
+const HAN_STOP = new Set(['做成', '好看', '可以', '然后', '现在', '需要', '东西', '问题', '看看', '一样', '什么', '怎么', '如何', '感觉', '觉得', '时候', '之后', '之前', '这样', '那样', '今天', '昨天', '明天', '刚才', '一直', '怎样', '天天', '最近'])
 /** 常见中文说法 → 英文说明里的词：中文草稿也能匹配只有英文说明的技能。 */
 const ZH_EN = {
   视频: ['video'], 分镜: ['storyboard', 'shot'], 镜头: ['shot', 'camera'], 动画: ['animation', 'motion'], 图片: ['image'], 图像: ['image'],
@@ -44,7 +44,7 @@ const ZH_EN = {
   数据: ['data'], 图表: ['chart', 'diagram'], 报错: ['error', 'debug'], 排错: ['debug', 'debugging'], 调试: ['debug', 'debugging'],
   爬虫: ['crawl', 'scrape'], 部署: ['deploy', 'deployment'], 接口: ['api', 'interface'], 重构: ['refactor'],
   架构: ['architecture'], 规划: ['plan', 'planning'], 计划: ['plan', 'planning'], 拆解: ['breakdown'], 安全: ['security'],
-  性能: ['performance'], 小说: ['novel'], 剧本: ['script', 'screenplay'], 提示: ['prompt'], 浏览: ['browser'], 模组: ['mod'],
+  性能: ['performance'], 渲染: ['render', 'rendering'], 水面: ['water', 'ocean'], 海水: ['water', 'ocean'], 动效: ['animation', 'motion'], 小说: ['novel'], 剧本: ['script', 'screenplay'], 提示: ['prompt'], 浏览: ['browser'], 模组: ['mod'],
 }
 
 function hanTerms(run) {
@@ -91,6 +91,11 @@ export function queryTerms(text) {
   const weights = new Map()
   const put = (term, weight) => weights.set(term, Math.max(weights.get(term) || 0, weight))
   const base = tokenize(text)
+  // 单字切不出词：「太慢了」「有点卡」里真正的意思是性能。
+  if (/[慢卡]/.test(String(text || '')) && !/卡牌|卡片|显卡/.test(String(text || ''))) {
+    put('performance', 0.6)
+    put('性能', 0.6)
+  }
   for (const term of base) put(term, 1)
   for (const term of base) {
     for (const word of ZH_EN[term] || []) put(stem(word), 0.6)
@@ -129,7 +134,7 @@ export const ACTIONS = [
   { id: '排错', en: 'debug', zh: ['排错', '排查', '报错', '修bug', '修 bug', 'bug', '崩了', '崩溃', '卡住', '不工作', '跑不起来', '出错'], words: ['debug', 'fix', 'error', 'crash', 'broken'] },
   { id: '设计', en: 'design', zh: ['设计', '方案', '原型'], words: ['design', 'prototype', 'mockup'] },
   { id: '规划', en: 'plan', zh: ['规划', '计划', '拆任务', '路线图', '排期'], words: ['plan', 'roadmap', 'breakdown'] },
-  { id: '生成', en: 'generate', zh: ['生成', '画', '出图', '渲染', '做一张', '做个', '做一个'], words: ['generate', 'render', 'create'] },
+  { id: '生成', en: 'generate', zh: ['生成', '画', '出图', '做一张', '做个', '做一个'], words: ['generate', 'create'] },
   { id: '分析', en: 'analyze', zh: ['分析', '拆解', '研究', '调研', '逆向', '对比'], words: ['analyze', 'analyse', 'research', 'compare'] },
   { id: '整理', en: 'organize', zh: ['整理', '梳理', '归纳', '总结', '理一下', '理清'], words: ['organize', 'summarize', 'sort'] },
   { id: '优化', en: 'optimize', zh: ['优化', '提速', '加速', '变快', '太慢', '卡顿'], words: ['optimize', 'speed', 'performance'] },

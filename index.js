@@ -387,6 +387,9 @@ export function batchLabel(at, members, hints) {
     }
     const top = Object.entries(majors).sort((a, b) => b[1] - a[1])[0]
     if (top && top[1] / names.length >= 0.5) return { zh: top[0] + ' · ' + names.length + ' 个', en: top[0] + ' · ' + names.length }
+    // 混装的一大批：挑占比最大的前缀或大类当代表（≥3 个且 ≥30%），写「等 N 个」。
+    if (best && best[1] >= 3 && best[1] / names.length >= 0.3) return { zh: best[0] + '-* 等 ' + names.length + ' 个', en: best[0] + '-* and others · ' + names.length }
+    if (top && top[1] >= 3 && top[1] / names.length >= 0.3) return { zh: top[0] + ' 等 ' + names.length + ' 个', en: top[0] + ' and others · ' + names.length }
   }
   return { zh: stamp + ' 安装 · ' + names.length + ' 个', en: 'Installed ' + stamp + ' · ' + names.length }
 }

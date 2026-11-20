@@ -350,16 +350,50 @@ function pad2(n) {
   return String(n).padStart(2, '0')
 }
 
-/** 没有仓库信息的一批：按安装时刻命名。 */
-function batchLabel(at) {
-  const d = new Date(at)
+/**
+ * 起名提示：插件运行后填进来（标签里的大类、总控名单），buildCatalog 用它给没有来源的一批技能起名。
+ * stamp 变了 catalog 缓存就失效。
+ */
+let packHints = { stamp: '', majorOf: () => '', isRouter: () => false }
+export function setPackHints(next) {
+  packHints = Object.assign({ stamp: '', majorOf: () => '', isRouter: () => false }, next || {})
+}
+
+/**
+ * 没有仓库信息的一批（直接复制进来的文件夹）怎么叫，按人能认出来的程度依次试：
+ * 只有一个技能 → 它自己的名字；有总控 → 「总控名 套件」；名字有共同前缀 → 「film-* 系列」；
+ * 打过标签、多数成员同一大类 → 「三维制作 · 12 个」；都不行才用安装时间。
+ */
+export function batchLabel(at, members, hints) {
+  const names = (Array.isArray(members) ? members : []).map((row) => String((row && row.name) || row || '')).filter(Boolean)
+  const help = hints || packHints
+  const d = new Date(at || 0)
   const stamp = pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes())
-  return { zh: stamp + ' 批量安装', en: 'Installed ' + stamp }
+  if (names.length === 1) return { zh: names[0], en: names[0] }
+  const router = names.find((name) => help.isRouter(name))
+  if (router) return { zh: router + ' 套件', en: router + ' suite' }
+  if (names.length >= 2) {
+    const heads = {}
+    for (const name of names) {
+      const head = name.split(/[-_]/)[0]
+      if (head && head !== name) heads[head] = (heads[head] || 0) + 1
+    }
+    const best = Object.entries(heads).sort((a, b) => b[1] - a[1])[0]
+    if (best && best[1] >= 2 && best[1] / names.length >= 0.6) return { zh: best[0] + '-* 系列', en: best[0] + '-* series' }
+    const majors = {}
+    for (const name of names) {
+      const major = help.majorOf(name)
+      if (major) majors[major] = (majors[major] || 0) + 1
+    }
+    const top = Object.entries(majors).sort((a, b) => b[1] - a[1])[0]
+    if (top && top[1] / names.length >= 0.5) return { zh: top[0] + ' · ' + names.length + ' 个', en: top[0] + ' · ' + names.length }
+  }
+  return { zh: stamp + ' 安装 · ' + names.length + ' 个', en: 'Installed ' + stamp + ' · ' + names.length }
 }
 
 export function buildCatalog() {
   const overlay = readOverlay()
-  const stamp = overlay.stamp + ':' + overlay.error + ':' + packState.stamp
+  const stamp = overlay.stamp + ':' + overlay.error + ':' + packState.stamp + ':' + packHints.stamp
   if (catalogPayload && stamp === catalogStamp) return catalogPayload
   catalogStamp = stamp
   const tags = {}
@@ -398,7 +432,7 @@ export function buildCatalog() {
   for (const pack of Object.values(packState.packs || {})) {
     const id = pack.id
     if (id === 'user') continue
-    if (!libs[id]) libs[id] = pack.kind === 'batch' ? batchLabel(pack.installedAt) : { zh: pack.label || id, en: pack.label || id }
+    if (!libs[id]) libs[id] = pack.kind === 'batch' ? batchLabel(pack.installedAt, pack.members) : { zh: pack.label || id, en: pack.label || id }
     if (pack.url && !sources[id]) sources[id] = pack.url
     libMeta[id] = Object.assign({}, libMeta[id] || { kind: pack.kind }, {
       installedAt: pack.installedAt || 0,
@@ -3399,7 +3433,18 @@ export function apply(ctx) {
       return tagLoad
     }
 
+    /** 把标签大类和总控名单交给 catalog 起名用；标签或扫描变了就换 stamp。 */
+    function refreshPackHints() {
+      const routers = textScan ? textScan.routers : new Map()
+      setPackHints({
+        stamp: Object.keys(tagStore.tags).length + ':' + routers.size + ':' + (tagState.lastAt || 0),
+        majorOf: (name) => (tagStore.tags[name] && Array.isArray(tagStore.tags[name].major) && tagStore.tags[name].major[0]) || '',
+        isRouter: (name) => routers.has(name),
+      })
+    }
+
     async function saveTags() {
+      refreshPackHints()
       await mkdir(STORE_DIR, { recursive: true })
       const tmp = TAGS_FILE + '.tmp'
       await writeFile(tmp, JSON.stringify(tagStore), 'utf8')
@@ -3469,6 +3514,8 @@ export function apply(ctx) {
         }
       }
       textScan = { at: Date.now(), rows, routers: findRouters(rows) }
+      await loadTags()
+      refreshPackHints()
       return textScan
     }
 
@@ -4717,6 +4764,8 @@ export function apply(ctx) {
   loadStore()
   ensureEchoes()
   ensureIdeas()
+  // 启动时扫一遍技能正文：总控名单和标签大类要拿来给「没有来源的一批」起名。
+  scanSkillTexts().then(() => markDirty()).catch(() => {})
   ctx.effect(() =>
     ctx.webServer.register({ kind: 'exact', path: PROFILES_PATH, handler: admitted(profilesHandler) }),
   )

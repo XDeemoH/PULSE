@@ -794,12 +794,18 @@
       return fetch('/dsh-running-panel/skill-tags', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(function () {})
     }
 
-    /** 自动打标签：同意过模型调用、没关掉、有待打的、没在跑、上次没失败；每次加载页面最多自动触发一次。 */
-    var sdAutoTagged = false
+    /**
+     * 自动打标签：同意过模型调用、没关掉、没在跑、上次没失败，并且待打的数量比上次触发时多了——
+     * 新装了技能就会自动补打（推荐数据每 20 s 刷新一次，带着最新的待打数量），同一批不会反复触发。
+     */
+    var sdAutoTagBaseline = 0
     function maybeAutoTag(tagging) {
-      if (sdAutoTagged || !tagging || tagging.running || tagging.lastError || !tagging.pending) return
+      if (!tagging || tagging.running) return
+      var pending = Number(tagging.pending) || 0
+      if (pending < sdAutoTagBaseline) sdAutoTagBaseline = pending
+      if (tagging.lastError || pending <= sdAutoTagBaseline) return
       if (typeof modelAllowed !== 'function' || !modelAllowed('autoTag')) return
-      sdAutoTagged = true
+      sdAutoTagBaseline = pending
       sdRunTags()
     }
 

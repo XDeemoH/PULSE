@@ -40,7 +40,7 @@
       '.__rp_root[data-reveal="1"] .__rp_inner > *:nth-child(n+9){animation-delay:950ms}',
       '@keyframes __rp_mosaicIn{0%{opacity:0;filter:brightness(2.8) saturate(0) blur(5px)}12%{opacity:.9;filter:brightness(2.6) saturate(0) blur(4px)}30%{opacity:1;filter:brightness(2) saturate(.2) blur(3px)}60%{filter:brightness(1.35) saturate(.6) blur(1.4px)}85%{filter:brightness(1.08) saturate(.9) blur(.4px)}100%{opacity:1;filter:none}}',
       '.__rp_pxDefs{position:absolute;width:0;height:0;overflow:hidden}',
-      /* 1.2.1：技能 / 工具进入「运行中」的那一刻，一道琥珀色光从左扫到右（参考动效库 01 的擦除，只播一次）。
+      /* 1.3.0：技能 / 工具进入「运行中」的那一刻，一道琥珀色光从左扫到右（参考动效库 01 的擦除，只播一次）。
          用背景位置移动，不移动元素本身，所以行的 overflow:visible 不会漏光。 */
       '.__rp_root:not([data-reveal="1"]) .__rp_row[data-state=active]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,transparent 0 35%,color-mix(in srgb,var(--rp-amber) 30%,transparent) 48%,color-mix(in srgb,#fff 18%,transparent) 50%,transparent 62% 100%) no-repeat;background-size:300% 100%;animation:__rp_acquire .6s cubic-bezier(.16,1,.3,1) both}',
       '@keyframes __rp_acquire{from{background-position:100% 0;opacity:1}75%{opacity:1}to{background-position:0 0;opacity:0}}',

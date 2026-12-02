@@ -217,10 +217,6 @@ function openInFileManager(target, select) {
 }
 
 /**
- * 插件清单与运行中的插件不一致：清单里已经删掉、但这次启动时加载过的（卸载了还没重启），
- * 以及清单里新加、但还没加载的（装了还没重启）。只比较名字，纯函数。
- */
-/**
  * 停用技能的节省：每条停用技能启用时的目录行体积之和，减去冷层提示本身的体积，按 4 字符 ≈ 1 token。
  * 冷层提示比省下的还多时记 0，不报负数。
  */
@@ -229,6 +225,11 @@ export function parkedSaving(rows, coldChars) {
   const net = Math.max(0, full - (Number(coldChars) || 0))
   return { fullChars: full, netChars: net, perRequest: Math.round(net / 4) }
 }
+
+/**
+ * 插件清单与运行中的插件不一致：清单里已经删掉、但这次启动时加载过的（卸载了还没重启），
+ * 以及清单里新加、但还没加载的（装了还没重启）。只比较名字，纯函数。
+ */
 
 export function profileDrift(startedBundles, currentBundles) {
   const started = Array.isArray(startedBundles) ? startedBundles.filter((name) => typeof name === 'string') : []
@@ -3412,7 +3413,7 @@ export function apply(ctx) {
     /**
      * 存在 $DSH_HOME/running-panel/skill-tags.json：{ version, tags: { 技能名: { hash, action, major, minor, phrases, at, model } } }。
      * hash 是说明文字的指纹：技能更新了说明才重打。只在被请求时跑（推荐栏按设置自动请求，或用户手动点）。
-     * 同一次扫描顺便识别总控（正文点名 ≥5 个已装技能），推荐时子技能并进总控。
+     * 同一次扫描顺便识别总控（见 findRouters），推荐时子技能并进总控。
      */
     const TAGS_FILE = join(STORE_DIR, 'skill-tags.json')
     const TAG_BATCH = 6
@@ -3527,7 +3528,7 @@ export function apply(ctx) {
       const scan = await scanSkillTexts()
       return scan.rows.filter((row) => {
         const saved = tagStore.tags[row.name]
-        // 1.2.1 起标签带 anchors（专用对象）；旧标签缺这个字段的也要重打一次。
+        // 1.3.0 起标签带 anchors（专用对象）；旧标签缺这个字段的也要重打一次。
         return !saved || saved.hash !== textHash(row.description) || !Array.isArray(saved.anchors)
       })
     }
@@ -3566,7 +3567,7 @@ export function apply(ctx) {
           written += results.length
           markDirty()
           // 漏掉的几个下一轮会排在最前面重试；连续两轮都没进展才停，免得反复为同一批花钱。
-          stalled = results.length < batch.length && stalled + 1 >= 2 ? stalled + 1 : results.length < batch.length ? stalled + 1 : 0
+          stalled = results.length < batch.length ? stalled + 1 : 0
           if (stalled >= 2) break
         }
       } catch (error) {

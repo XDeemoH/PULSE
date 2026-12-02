@@ -16,15 +16,18 @@
  * 另有：覆盖度（命中词越多越可信）、名字专注度（名字讲的是别的事就打折）、你点选过的加分，
  * 最后只保留不低于第一名 45% 的结果。
  *
- * 双向标签（1.2.1）：
+ * 双向标签（1.3.0）：
  * - 技能这边：模型给每个技能打一次标签（固定动作表里选 1–3 个动作、1 个大类 + 几个小类领域、几句用户会怎么说），缓存在本机。
  *   标签词并进技能词表（领域、说法比说明更值钱）。
  * - 草稿这边：本机实时识别动作词（「审一下」→ 审查）。动作和领域都对上 ×1.3；草稿有动作但和技能的动作对不上 ×0.85。
- * - 总控：正文点名了 ≥5 个同库技能的技能（如 using-agent-skills）。子技能命中时推总控，理由写「会交给 xx」；
+ * - 总控：正文点名了 ≥5 个已装技能、并且自称在分派（或点名 ≥20 个）的技能（如 using-agent-skills），只收同库子技能。子技能命中时推总控，理由写「会交给 xx」；
  *   草稿里直接点了子技能的名字时照常推子技能。
  */
 
 export const SUGGEST_MIN = 0.25
+/** 说法比对只看草稿最后这么多字、每条说法 / 说明前这么多字。 */
+const PHRASE_TAIL = 240
+const PHRASE_TARGET_MAX = 400
 export const SUGGEST_MAX = 12
 
 const STOP = new Set(('the and for with use when this that you your from into any are can not all how what its via also skill skills user users asks used ' +
@@ -92,7 +95,7 @@ export function queryTerms(text) {
   const put = (term, weight) => weights.set(term, Math.max(weights.get(term) || 0, weight))
   const base = tokenize(text)
   // 单字切不出词：「太慢了」「有点卡」里真正的意思是性能。
-  if (/[慢卡]/.test(String(text || '')) && !/卡牌|卡片|显卡/.test(String(text || ''))) {
+  if (/[慢卡]/.test(String(text || '')) && !/卡牌|卡片|显卡|卡通|打卡|信用卡|银行卡|会员卡|卡池/.test(String(text || ''))) {
     put('performance', 0.6)
     put('性能', 0.6)
   }
@@ -492,19 +495,20 @@ export function foldIntoRouters(results, skills, draftText) {
  */
 export function phraseHit(draft, phrases) {
   const norm = (text) => String(text || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
-  const text = norm(draft)
+  // 只比草稿最后 PHRASE_TAIL 个字：说法对上的是人正在写的那句话。整篇长草稿逐段比会把主机卡上几十秒。
+  const text = norm(draft).slice(-PHRASE_TAIL)
   if (text.length < 2) return null
   let best = ''
   for (const phrase of Array.isArray(phrases) ? phrases : []) {
-    const target = norm(phrase)
-    for (let i = 0; i < text.length; i += 1) {
-      for (let j = text.length; j - i > best.length; j -= 1) {
-        const piece = text.slice(i, j)
-        if (target.includes(piece)) {
-          if (tokenize(piece).length || /[a-z]{2}/.test(piece)) best = piece
-          break
-        }
-      }
+    const target = norm(phrase).slice(0, PHRASE_TARGET_MAX)
+    if (target.length <= best.length) continue
+    // 从每个起点往后伸：片段的子串一定也在 target 里，所以先试「比当前最好长 1」，不在就换下一个起点。
+    for (let i = 0; i + best.length < text.length; i += 1) {
+      let end = i + best.length + 1
+      if (!target.includes(text.slice(i, end))) continue
+      while (end < text.length && target.includes(text.slice(i, end + 1))) end += 1
+      const piece = text.slice(i, end)
+      if (tokenize(piece).length || /[a-z]{2}/.test(piece)) best = piece
     }
   }
   // 两个字的片段已经按词匹配过了，再算一遍只是噪音（「时间」「视频」）；三个字起才算说法对上。

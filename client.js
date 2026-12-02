@@ -7406,7 +7406,7 @@ window.__ModuleLoader__.load({
       '.__rp_root[data-reveal="1"] .__rp_inner > *:nth-child(n+9){animation-delay:950ms}',
       '@keyframes __rp_mosaicIn{0%{opacity:0;filter:brightness(2.8) saturate(0) blur(5px)}12%{opacity:.9;filter:brightness(2.6) saturate(0) blur(4px)}30%{opacity:1;filter:brightness(2) saturate(.2) blur(3px)}60%{filter:brightness(1.35) saturate(.6) blur(1.4px)}85%{filter:brightness(1.08) saturate(.9) blur(.4px)}100%{opacity:1;filter:none}}',
       '.__rp_pxDefs{position:absolute;width:0;height:0;overflow:hidden}',
-      /* 1.2.1：技能 / 工具进入「运行中」的那一刻，一道琥珀色光从左扫到右（参考动效库 01 的擦除，只播一次）。
+      /* 1.3.0：技能 / 工具进入「运行中」的那一刻，一道琥珀色光从左扫到右（参考动效库 01 的擦除，只播一次）。
          用背景位置移动，不移动元素本身，所以行的 overflow:visible 不会漏光。 */
       '.__rp_root:not([data-reveal="1"]) .__rp_row[data-state=active]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,transparent 0 35%,color-mix(in srgb,var(--rp-amber) 30%,transparent) 48%,color-mix(in srgb,#fff 18%,transparent) 50%,transparent 62% 100%) no-repeat;background-size:300% 100%;animation:__rp_acquire .6s cubic-bezier(.16,1,.3,1) both}',
       '@keyframes __rp_acquire{from{background-position:100% 0;opacity:1}75%{opacity:1}to{background-position:0 0;opacity:0}}',
@@ -13812,7 +13812,7 @@ window.__ModuleLoader__.load({
     /* ── 展开后的大窗口：参考《全境封锁》技能界面——左边按库排成方格列，右边是选中技能的详情 ──
      *
      * 交互按人的习惯来：
-     * - 鼠标移到方格上就预览（不用点），单击选定，双击或 Enter 直接用；右键不再推荐。
+     * - 鼠标移到方格上就预览（不用点），单击选定并锁住（之后划过别的方格不换），双击或 Enter 直接用；右键不再推荐。
      * - 窗口盖在对话上方，但点窗口外任何地方、或在输入框里开始打字，立刻收起，不挡输入也不挡阅读。
      * - 窗口获得焦点时方向键切换、Enter 使用、Esc 关闭；按下普通字符键也会收起并把焦点还给输入框。
      * 动效（动效库 02 遮罩展开 + 03 错落升起 + 01 数字滚动）：打开时玻璃面板从左向右擦开、轻微倾斜落定，
@@ -13925,6 +13925,10 @@ window.__ModuleLoader__.load({
       var items = props.items
       var selPair = React.useState(items[0] ? items[0].name : null)
       var setSel = selPair[1]
+      // 点过或用键盘选过之后锁定：鼠标再划过别的方格（比如去点右边的按钮）不会把选中项换掉。
+      var pinPair = React.useState(false)
+      var pinned = pinPair[0]
+      var setPinned = pinPair[1]
       var selected =
         items.filter(function (item) {
           return item.name === selPair[0]
@@ -13963,6 +13967,7 @@ window.__ModuleLoader__.load({
         var index = Math.max(0, flat.indexOf(selected))
         var next = flat[(index + delta + flat.length) % flat.length]
         setSel(next.name)
+        setPinned(true)
         var node = rootRef.current && rootRef.current.querySelector('[data-tile="' + next.name.replace(/"/g, '') + '"]')
         if (node) node.scrollIntoView({ block: 'nearest' })
       }
@@ -13972,7 +13977,8 @@ window.__ModuleLoader__.load({
           props.onClose()
           return
         }
-        if (event.target instanceof Element && event.target.closest('button') && (event.key === 'Enter' || event.key === ' ')) return
+        // 焦点在按钮上时 Enter / 空格交给按钮自己；方格例外：在方格上按 Enter 就是使用它。
+        if (event.target instanceof Element && event.target.closest('button:not(.__rp_sdTile)') && (event.key === 'Enter' || event.key === ' ')) return
         if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
           event.preventDefault()
           move(1)
@@ -14004,13 +14010,14 @@ window.__ModuleLoader__.load({
             title: sdLabel(item) + ' · /' + item.name,
             style: { animationDelay: Math.min(260, index * 22) + 'ms' },
             onPointerEnter: function () {
-              setSel(item.name)
+              if (!pinned) setSel(item.name)
             },
             onFocus: function () {
               setSel(item.name)
             },
             onClick: function () {
               setSel(item.name)
+              setPinned(true)
             },
             onDoubleClick: function () {
               props.onUse(item)
@@ -14642,7 +14649,8 @@ window.__ModuleLoader__.load({
       var panelLeft = geo.floor + 16
       var panelWidth = Math.max(320, Math.min(900, (geo.right || geo.left + 600) - panelLeft))
       var panelBottom = window.innerHeight - geo.top + 10
-      var panelHeight = Math.max(260, Math.min(560, geo.top - 84))
+      // 窗口很矮时宁可变小也不顶出屏幕上沿。
+      var panelHeight = Math.max(Math.min(260, geo.top - 24), Math.min(560, geo.top - 84))
       var toggle = function () {
         if (open) close()
         else setOpen(true)

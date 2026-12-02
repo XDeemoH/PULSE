@@ -120,3 +120,23 @@ test('anchorHit: tolerates version suffixes and accepts the first word of multi-
   assert.equal(anchorHit('mod 冲突', anchors), '')
   assert.equal(anchorHit('用 godot 做', ['Godot 4.7']), 'Godot 4.7')
 })
+
+test('phraseHit: finds the same longest shared piece, and a 4000-character draft stays fast', async () => {
+  const { phraseHit } = await import('../skill-suggest-core.js')
+  assert.equal(phraseHit('帮我去掉文章里的AI味', ['三层去AI味的写作清理']).text, 'ai味')
+  assert.equal(phraseHit('帮我把视频剪成竖屏', ['把视频剪成竖屏短片']).text, '把视频剪成竖屏')
+  assert.equal(phraseHit('一下', ['帮我一下']), null)
+  const phrases = Array.from({ length: 8 }, (_, i) => '这是第' + i + '句很长的技能说明，讲的是怎么规划、审查和排错复杂的工程项目')
+  const long = '我想把这个视频做成竖屏短片，然后加上字幕，再检查一下节奏是不是太慢了。'.repeat(120).slice(0, 4000)
+  const started = performance.now()
+  for (let i = 0; i < 300; i += 1) phraseHit(long, phrases)
+  assert.ok(performance.now() - started < 1500, 'phrase matching for 300 skills on a long draft took too long')
+})
+
+test('queryTerms: 慢 / 卡 mean performance, but not in 卡通 or 打卡', async () => {
+  const { queryTerms } = await import('../skill-suggest-core.js')
+  const has = (text) => queryTerms(text).some(([term]) => term === 'performance')
+  assert.ok(has('这个组件渲染太慢了'))
+  assert.ok(!has('画一张卡通头像'))
+  assert.ok(!has('每天打卡提醒'))
+})

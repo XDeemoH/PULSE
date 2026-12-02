@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0 — 2026-12-02
+
+Token savings, two-way skill tags, router-aware suggestions, and a larger skill window.
+
+- **SAVED card.** Shows how many tokens parked skills saved: each parked skill's full catalog line minus the one-line cold hint, counted once per model request that reported usage. It shows this session, the per-request saving, and the running total across sessions (kept with the other usage totals). Before any request is counted it shows the per-request saving.
+- **FIXED card replaces the cost section.** What every request carries — skill catalog plus tool descriptions, estimated — is one small card with a two-tone bar (skills / tools); hover lists the largest items. With a price set it also shows ≈¥.
+- **Two-way skill tags** (optional, needs model consent). The model tags each installed skill once: 1–3 actions from a fixed list, a field and sub-fields, four ways people ask for it, and the specific product it is for, if any. Tags are stored in `skill-tags.json` with a fingerprint of the description, so a skill is re-tagged only when its description changes. The dock detects actions in the draft locally; a skill whose action and field both match ranks higher, and a product-specific skill (a game, an engine, an app) is ranked far lower unless the draft or recent messages mention it. Newly installed skills are tagged automatically; the window footer shows progress and a button to tag by hand. New route `/dsh-running-panel/skill-tags` (GET status, POST start), behind the same host admission check.
+- **Routers first.** Skills that dispatch to sub-skills (using-agent-skills, ai-film-router…) are detected from their own text. When a sub-skill from the same library matches, the router is suggested instead and says which skill it hands off to; it can enable the router together with the parked sub-skills it needs. Naming a sub-skill in the draft still suggests it.
+- **Better Chinese matching.** Phrase matching against tag phrasings and the skill's own description; time words (今天、最近…) are ignored; 太慢 / 卡顿 mean performance (卡通、打卡 don't); more Chinese→English terms (渲染, 水面, 动效).
+- **Skill window.** "More" opens a large frosted window over the lower part of the conversation: library columns of tiles on the left, the selected skill on the right with reasons, description, size, budget after enabling and uses. Hover previews; a click or arrow key locks the selection; double-click or Enter uses; right-click hides. It closes on any click outside, when you start typing in the composer (IME and paste included), or on Esc; a printable key in the window sends focus back to the composer.
+- **Batch names.** Skill folders copied in without a source are named by what they are — a router suite, a shared prefix (`film-* 系列`), the main tagged field — and only fall back to the install time.
+- **Motion.** Numbers roll to new values; a skill or tool becoming active gets a one-time amber sweep. Both are off with motion off, in performance mode, or with status effects off; reduced motion gets a plain fade.
+- **Fixes before release.** Phrase matching on a 4000-character draft took ~54 s on the host; it now looks at the end of the draft and takes ~50 ms for 300 skills. Enter on a focused tile now uses it. The window no longer runs off the top of short screens.
+- Tests: 310 (was 308).
+
 ## 1.2.0 — 2026-11-19
 
 Skill recommendation dock, plus interface fixes.

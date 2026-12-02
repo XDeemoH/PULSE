@@ -15,7 +15,7 @@ DSH injects a catalog of skills and tool schemas into every turn, and it is invi
 <p align="center"><img src="docs/art-budget.webp" width="640" alt="Catalog budget: segments filling up to the budget line"></p>
 
 **Activity and budget**
-- **Session ring** (right sidebar, `PULSE` tab): this turn's calls by category (visual / code / thought / ops), budget ring, catalog size, estimated tokens. Idle: a soft heartbeat in the centre. Working: a bright arc sweeps around; it "ignites" when work starts and fades out when it ends.
+- **Session ring** (right sidebar, `PULSE` tab): this turn's calls by category (visual / code / thought / ops), budget ring, catalog size, estimated tokens. Two small cards below: **FIXED** is what every request carries (skill catalog + tool descriptions, estimated), **SAVED** is the tokens parked skills saved you (this session, per request, across sessions). Idle: a soft heartbeat in the centre. Working: a bright arc sweeps around; it "ignites" when work starts and fades out when it ends.
 - **Skill loadout**: a full-screen loadout window over a blurred backdrop. Skills are grouped by library, collapsed until opened, with equip all / remove all per library. A tilted ring on the left shows whether the loadout leans visual / code / thinking / ops; a budget bar on top has one segment per skill, as wide as its tokens (built-ins are a locked hatched block, the vertical line is the budget line); skill tiles below (filled with their category color when equipped) — click, or drag onto the bar / ring to equip, drag back to remove. The detail column shows the budget share before / after, uses, recent conversations and frequent companions. Keys: F fill by usage, Ctrl+S save as profile, Enter apply (dry run first), Esc close. Skills another conversation is using cannot be removed.
 - **Budget line follows the model**: by default 1% of the current model's context window (3k–20k); the share, floor and cap are adjustable in settings, which also shows the result for a few window sizes. A skill's own cost is fixed, so a larger-window model moves the line right. With no conversation reporting a window the last one seen is used, and only then the fallback. It is a soft target: going over only changes colour, nothing is parked. Settings can switch to a fixed value.
 - **Auto loadout** (formerly "Budget plan"): dry run first (keep set = pinned skills / libraries + used in the last 7 days), confirm in a two-column dialog, apply; undoable, and undo records survive restarts. Nothing is ever parked silently.
@@ -27,7 +27,9 @@ DSH injects a catalog of skills and tool schemas into every turn, and it is invi
 
 ![Skill loadout: budget bar, skills grouped by library, category ring and details](docs/loadout.png)
 
-- **Skill dock** (left of the composer): skills are scored locally, with no model calls, against what you are writing, your recent messages and the skills usually used together. The top three show as slots (Alt+1–3 inserts one). "More" opens the full list, grouped by library, and each pick says why it is there. Skills already referenced in the draft are not suggested again. A parked skill is enabled only after you confirm and see the budget change. If it would cross the budget line, the dock offers to park a rarely used skill instead, and you can undo either. A small library with only a few parked skills can be enabled whole. The dock follows the composer as the conversation is resized and closes when you click elsewhere.
+- **Skill dock** (left of the composer): skills are scored locally, with no model calls while suggesting, against what you are writing, your recent messages and the skills usually used together. The top three show as slots (Alt+1–3 inserts one). "More" opens a large frosted window: tiles grouped by library on the left, the selected skill on the right (why it is suggested, size, budget after enabling, uses). Hover previews, click selects, double-click or Enter uses, arrow keys move; clicking outside or starting to type closes it. Skills already referenced in the draft are not suggested again. A parked skill is enabled only after you confirm and see the budget change. If it would cross the budget line, the dock offers to park a rarely used skill instead, and you can undo either. A small library with only a few parked skills can be enabled whole. The dock follows the composer as the conversation is resized and closes when you click elsewhere.
+- **Skill tags** (optional, needs model consent): the model tags each installed skill once (actions, field, how people ask for it, the specific product it is for), stored locally. Suggestions compare both sides: skills whose action and field both match rank first, and a skill for one game or app is suggested only when you mention it. Newly installed skills are tagged automatically.
+- **Routers first**: for skills that dispatch to their own sub-skills (using-agent-skills, ai-film-router), a matching sub-skill suggests the router instead and says which skill it hands off to; naming the sub-skill directly still suggests it.
 
 **Goals and ideas**
 - **Goal bar** (one row above the ring): a running DSH `/goal` takes it (read-only, with phase and round segments); otherwise the workspace's own goal. Click for the drawer: confirm, done, edit, new goal, remove, history.
@@ -66,14 +68,16 @@ DSH injects a catalog of skills and tool schemas into every turn, and it is invi
 | `catalog-overlay.json` | display names / descriptions (machine translations are marked) |
 | `undo.json` | undo records for parking |
 | `skill-profiles.json` | skill profiles (name, skills, pinned libraries) and the last switch |
+| `skill-tags.json` | skill search tags (actions, field, phrasings, specific product) and description fingerprints |
 
-**Background model calls need your consent.** These three send content through DSH's model service to the default model you picked in DSH (i.e. your configured provider); each is one short request and uses your account's tokens:
+**Background model calls need your consent.** These four send content through DSH's model service to the default model you picked in DSH (i.e. your configured provider); each is one short request and uses your account's tokens:
 
 - **Auto-translation**: names and descriptions of new skills / tools.
 - **Goal suggestion**: the last few turns of the session (up to ~3000 characters), only when there is no goal.
 - **Idea collection**: turns whose answer ends with a "next steps / could also" list, or where you said "later / not now" (keyword prefilter; most turns make no call).
+- **Skill tags**: installed skills' names, descriptions and the start of their body (about 1200 characters each), six per request; runs only when a skill is untagged or its description changed. No conversation content is sent.
 
-The first time you open the panel, a card at the top explains this; none of the three runs automatically until you choose "Enable", and the master switch and each feature can be turned off in settings at any time. Buttons you press yourself ("translate now", "check what got done", "collect from past sessions") are explicit and call directly.
+The first time you open the panel, a card at the top explains this; none of the four runs automatically until you choose "Enable", and the master switch and each feature can be turned off in settings at any time. Buttons you press yourself ("translate now", "check what got done", "collect from past sessions", "tag skills") are explicit and call directly.
 
 Parking moves directories between the shared `~/.agents/skills` and `~/.agents/skills-parked`; other apps using that root are affected.
 
